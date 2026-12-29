@@ -65,6 +65,15 @@
       ambientSpores: [],
       poolY: 0,
     },
+    board: {
+      cx: 0,
+      cy: 0,
+      width: 420,
+      height: 240,
+      nodes: [],
+      pathways: [],
+      flowOffset: 0,
+    },
   };
 
   // --- Input & Player Controls ---
@@ -97,6 +106,55 @@
     state.arcs = [];
     state.arcTimer = 0;
     buildGeodeHollowEnvironment();
+    buildCommutatorBoard();
+  }
+
+  function buildCommutatorBoard() {
+    const cx = viewport.width / 2;
+    const cy = viewport.height / 2;
+    const bw = Math.min(460, viewport.width * 0.56);
+    const bh = Math.min(250, viewport.height * 0.38);
+
+    state.board.cx = cx;
+    state.board.cy = cy;
+    state.board.width = bw;
+    state.board.height = bh;
+    state.board.flowOffset = 0;
+
+    const leftX = cx - bw * 0.42;
+    const midLeftX = cx - bw * 0.16;
+    const midRightX = cx + bw * 0.16;
+    const rightX = cx + bw * 0.42;
+    const topY = cy - bh * 0.28;
+    const botY = cy + bh * 0.28;
+
+    const nodes = [
+      { id: "in1", label: "IN-1", type: "input", x: leftX, y: topY, polarity: 1, active: true },
+      { id: "in2", label: "IN-2", type: "input", x: leftX, y: botY, polarity: -1, active: true },
+      { id: "q1", label: "Q1", type: "node", x: midLeftX, y: topY, polarity: 1, active: true },
+      { id: "q2", label: "Q2", type: "node", x: midLeftX, y: botY, polarity: -1, active: true },
+      { id: "q3", label: "Q3", type: "node", x: cx, y: cy, polarity: 1, active: true },
+      { id: "q4", label: "Q4", type: "node", x: midRightX, y: topY, polarity: 1, active: true },
+      { id: "q5", label: "Q5", type: "node", x: midRightX, y: botY, polarity: -1, active: true },
+      { id: "out1", label: "OUT-1", type: "output", x: rightX, y: topY, polarity: 1, active: true },
+      { id: "out2", label: "OUT-2", type: "output", x: rightX, y: botY, polarity: -1, active: true },
+    ];
+
+    const pathways = [
+      { from: "in1", to: "q1" },
+      { from: "in2", to: "q2" },
+      { from: "q1", to: "q3" },
+      { from: "q2", to: "q3" },
+      { from: "q1", to: "q4" },
+      { from: "q2", to: "q5" },
+      { from: "q3", to: "q4" },
+      { from: "q3", to: "q5" },
+      { from: "q4", to: "out1" },
+      { from: "q5", to: "out2" },
+    ];
+
+    state.board.nodes = nodes;
+    state.board.pathways = pathways;
   }
 
   function buildGeodeHollowEnvironment() {
@@ -356,6 +414,9 @@
       if (sp.x < 0) sp.x = viewport.width;
       if (sp.x > viewport.width) sp.x = 0;
     }
+
+    // Advance circuit current flow animation
+    state.board.flowOffset = (state.board.flowOffset + dt * 55) % 24;
 
     // Update particles
     for (let i = state.particles.length - 1; i >= 0; i--) {
@@ -652,10 +713,122 @@
     ctx.textAlign = "left";
   }
 
+  function drawCommutatorBoard() {
+    const b = state.board;
+    if (!b.nodes.length) return;
+
+    const x0 = b.cx - b.width / 2;
+    const y0 = b.cy - b.height / 2;
+
+    // Central circuit board housing
+    ctx.save();
+    ctx.fillStyle = "rgba(15, 23, 42, 0.78)";
+    ctx.strokeStyle = "rgba(56, 189, 248, 0.35)";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.roundRect(x0, y0, b.width, b.height, 14);
+    ctx.fill();
+    ctx.stroke();
+
+    const nodeMap = new Map(b.nodes.map((n) => [n.id, n]));
+
+    // Connecting electrical pathways & visible current flow direction
+    for (const path of b.pathways) {
+      const a = nodeMap.get(path.from);
+      const c = nodeMap.get(path.to);
+      if (!a || !c) continue;
+
+      const isActive = a.active && c.active;
+      const traceColor = isActive
+        ? a.polarity > 0
+          ? "#c084fc"
+          : "#38bdf8"
+        : "rgba(100, 116, 139, 0.35)";
+
+      // Base trace
+      ctx.beginPath();
+      ctx.moveTo(a.x, a.y);
+      ctx.lineTo(c.x, c.y);
+      ctx.strokeStyle = "rgba(30, 41, 59, 0.9)";
+      ctx.lineWidth = 5;
+      ctx.stroke();
+
+      // Animated current flow dashes (from -> to)
+      ctx.beginPath();
+      ctx.moveTo(a.x, a.y);
+      ctx.lineTo(c.x, c.y);
+      ctx.strokeStyle = traceColor;
+      ctx.lineWidth = 2;
+      ctx.setLineDash([8, 16]);
+      ctx.lineDashOffset = -b.flowOffset;
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      // Directional arrowhead at midpoint
+      const mx = (a.x + c.x) / 2;
+      const my = (a.y + c.y) / 2;
+      const ang = Math.atan2(c.y - a.y, c.x - a.x);
+      ctx.save();
+      ctx.translate(mx, my);
+      ctx.rotate(ang);
+      ctx.fillStyle = traceColor;
+      ctx.beginPath();
+      ctx.moveTo(5, 0);
+      ctx.lineTo(-4, -3.5);
+      ctx.lineTo(-4, 3.5);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+    }
+
+    // Quartz-facet contact nodes, input contacts, and output contacts
+    for (const n of b.nodes) {
+      const color = n.type === "input" ? "#38bdf8" : n.type === "output" ? "#fbbf24" : "#c084fc";
+      const r = n.type === "node" ? 13 : 11;
+
+      ctx.save();
+      ctx.translate(n.x, n.y);
+      ctx.shadowColor = color;
+      ctx.shadowBlur = n.active ? 10 : 0;
+
+      // Faceted quartz/contact shape
+      ctx.beginPath();
+      if (n.type === "node") {
+        for (let i = 0; i < 6; i++) {
+          const ang = (Math.PI * 2 * i) / 6;
+          const px = Math.cos(ang) * r;
+          const py = Math.sin(ang) * r;
+          if (i === 0) ctx.moveTo(px, py);
+          else ctx.lineTo(px, py);
+        }
+        ctx.closePath();
+      } else {
+        ctx.arc(0, 0, r, 0, Math.PI * 2);
+      }
+
+      ctx.fillStyle = "#0f172a";
+      ctx.fill();
+      ctx.lineWidth = 2;
+      ctx.strokeStyle = color;
+      ctx.stroke();
+
+      // Label
+      ctx.shadowBlur = 0;
+      ctx.fillStyle = "#e2e8f0";
+      ctx.font = "600 10px 'Segoe UI', sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText(n.label, 0, r + 13);
+      ctx.restore();
+    }
+
+    ctx.restore();
+  }
+
   function render() {
     drawBackground();
     drawCaveWallsAndCrystals();
     drawAmbientSpores();
+    drawCommutatorBoard();
     drawGeodes();
     drawElectricalArcs();
     drawParticles();
