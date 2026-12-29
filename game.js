@@ -30,10 +30,12 @@
   // --- Game State Machine ---
   const GAME_STATES = Object.freeze({
     MENU: "MENU",
+    INSTRUCTIONS: "INSTRUCTIONS",
     PLAYING: "PLAYING",
     PAUSED: "PAUSED",
     WON: "WON",
     LOST: "LOST",
+    EXITED: "EXITED",
   });
 
   // --- Custom Simulation State Variables ---
@@ -481,8 +483,48 @@
     const my = e.clientY - rect.top;
 
     if (state.current === GAME_STATES.MENU) {
+      const cx = viewport.width / 2;
+      const cy = viewport.height / 2;
+      const playBtn = { x: cx - 90, y: cy + 10, w: 180, h: 40 };
+      const instBtn = { x: cx - 90, y: cy + 60, w: 180, h: 40 };
+      const exitBtn = { x: cx - 90, y: cy + 110, w: 180, h: 40 };
+
+      if (mx >= playBtn.x && mx <= playBtn.x + playBtn.w && my >= playBtn.y && my <= playBtn.y + playBtn.h) {
+        resetSimulation();
+        state.current = GAME_STATES.PLAYING;
+      } else if (mx >= instBtn.x && mx <= instBtn.x + instBtn.w && my >= instBtn.y && my <= instBtn.y + instBtn.h) {
+        state.current = GAME_STATES.INSTRUCTIONS;
+      } else if (mx >= exitBtn.x && mx <= exitBtn.x + exitBtn.w && my >= exitBtn.y && my <= exitBtn.y + exitBtn.h) {
+        state.current = GAME_STATES.EXITED;
+      }
+    } else if (state.current === GAME_STATES.INSTRUCTIONS) {
+      const cx = viewport.width / 2;
+      const cy = viewport.height / 2;
+      const backBtn = { x: cx - 75, y: cy + 110, w: 150, h: 38 };
+      if (mx >= backBtn.x && mx <= backBtn.x + backBtn.w && my >= backBtn.y && my <= backBtn.y + backBtn.h) {
+        state.current = GAME_STATES.MENU;
+      }
+    } else if (state.current === GAME_STATES.PAUSED) {
+      const cx = viewport.width / 2;
+      const cy = viewport.height / 2;
+      const resumeBtn = { x: cx - 95, y: cy + 10, w: 190, h: 38 };
+      const restartBtn = { x: cx - 95, y: cy + 56, w: 190, h: 38 };
+      const resetLvlBtn = { x: cx - 95, y: cy + 102, w: 190, h: 38 };
+
+      if (mx >= resumeBtn.x && mx <= resumeBtn.x + resumeBtn.w && my >= resumeBtn.y && my <= resumeBtn.y + resumeBtn.h) {
+        state.current = GAME_STATES.PLAYING;
+      } else if (mx >= restartBtn.x && mx <= restartBtn.x + restartBtn.w && my >= restartBtn.y && my <= restartBtn.y + restartBtn.h) {
+        resetSimulation();
+        state.current = GAME_STATES.PLAYING;
+      } else if (mx >= resetLvlBtn.x && mx <= resetLvlBtn.x + resetLvlBtn.w && my >= resetLvlBtn.y && my <= resetLvlBtn.y + resetLvlBtn.h) {
+        state.level = 1;
+        resetSimulation();
+        state.current = GAME_STATES.PLAYING;
+      }
+    } else if (state.current === GAME_STATES.EXITED) {
+      state.level = 1;
       resetSimulation();
-      state.current = GAME_STATES.PLAYING;
+      state.current = GAME_STATES.MENU;
     } else if (state.current === GAME_STATES.WON || state.current === GAME_STATES.LOST) {
       const btnY = viewport.height / 2 + 54;
       const retryRect = { x: viewport.width / 2 - 145, y: btnY, w: 130, h: 40 };
@@ -1579,6 +1621,22 @@
     ctx.restore();
   }
 
+  function drawButton(x, y, w, h, label, borderColor = "#38bdf8", fillColor = "#1e293b") {
+    ctx.fillStyle = fillColor;
+    ctx.strokeStyle = borderColor;
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.roundRect(x, y, w, h, 8);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = "#f8fafc";
+    ctx.font = "600 14px 'Segoe UI', sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillText(label, x + w / 2, y + h / 2 + 5);
+    ctx.textAlign = "left";
+  }
+
   function drawEndOverlay(title, subtitle, isWin) {
     drawOverlay(title, subtitle);
     const btnY = viewport.height / 2 + 54;
@@ -1626,9 +1684,34 @@
     drawHUD();
 
     if (state.current === GAME_STATES.MENU) {
-      drawOverlay("GEODE COMMUTATOR", "Press SPACE, ENTER, or Click to initialize simulation");
+      drawOverlay("GEODE COMMUTATOR", "Crystalline Electrical Circuit & Rotor Simulation");
+      const cx = viewport.width / 2;
+      const cy = viewport.height / 2;
+      drawButton(cx - 90, cy + 10, 180, 40, "Play", "#34d399", "#064e3b");
+      drawButton(cx - 90, cy + 60, 180, 40, "Instructions", "#38bdf8", "#1e293b");
+      drawButton(cx - 90, cy + 110, 180, 40, "Exit", "#f87171", "#450a0a");
+    } else if (state.current === GAME_STATES.INSTRUCTIONS) {
+      drawOverlay("HOW TO PLAY", "");
+      const cx = viewport.width / 2;
+      const cy = viewport.height / 2;
+      ctx.textAlign = "center";
+      ctx.fillStyle = "#e2e8f0";
+      ctx.font = "13px 'Segoe UI', sans-serif";
+      ctx.fillText("1. Move Brush: WASD / Arrow Keys  |  Select Node: 1-7 or Tab", cx, cy - 10);
+      ctx.fillText("2. Flip Contact: F or Click Node (consumes 1 move)", cx, cy + 16);
+      ctx.fillText("3. Match TARGET CIRCUIT PATTERN exactly to refund moves", cx, cy + 42);
+      ctx.fillText("4. Keep Rotors in Sync & avoid Moving Crystal Shards (Lvl 2)", cx, cy + 68);
+      ctx.textAlign = "left";
+      drawButton(cx - 75, cy + 110, 150, 38, "Back", "#38bdf8", "#1e293b");
     } else if (state.current === GAME_STATES.PAUSED) {
       drawOverlay("SIMULATION PAUSED", "Press P or ESC to resume");
+      const cx = viewport.width / 2;
+      const cy = viewport.height / 2;
+      drawButton(cx - 95, cy + 10, 190, 38, "Resume", "#34d399", "#064e3b");
+      drawButton(cx - 95, cy + 56, 190, 38, "Restart Level (R)", "#38bdf8", "#1e293b");
+      drawButton(cx - 95, cy + 102, 190, 38, "Reset to Level 1", "#fbbf24", "#451a03");
+    } else if (state.current === GAME_STATES.EXITED) {
+      drawOverlay("SIMULATION EXITED", "Click anywhere to return to Main Menu");
     } else if (state.current === GAME_STATES.WON) {
       drawEndOverlay(`LEVEL ${state.level} COMPLETE`, `Flux: ${Math.floor(state.fluxScore)}  |  Cycle Synchronized!`, true);
     } else if (state.current === GAME_STATES.LOST) {
