@@ -1073,10 +1073,11 @@
     ctx.fillStyle = "#94a3b8";
     ctx.font = "12px 'Segoe UI', sans-serif";
     const polarityLabel = state.polarity > 0 ? "AMETHYST (+)" : "CITRINE (-)";
-    const totalOutputs = state.board.nodes.filter((n) => n.type === "output").length;
     const activeOutputs = state.board.nodes.filter((n) => n.type === "output" && n.active).length;
-    ctx.fillText(`Lvl: ${state.level}   Outputs: ${activeOutputs}/${totalOutputs}   Matches: ${state.board.matchesCompleted}`, 28, 58);
-    ctx.fillText(`Polarity: ${polarityLabel}   Resonance: ${Math.round(state.resonance)}%`, 28, 76);
+    const allSynced = state.board.rotors.every((r) => r.inSync);
+    const circuitStatus = activeOutputs === totalOutputs && totalOutputs > 0 ? "CONNECTED" : "OPEN";
+    ctx.fillText(`Lvl: ${state.level}   Circuit: ${circuitStatus} (${activeOutputs}/${totalOutputs})   Sync: ${allSynced ? "OK" : "LOST"}`, 28, 58);
+    ctx.fillText(`Polarity: ${polarityLabel}   Resonance: ${Math.round(state.resonance)}%   Matches: ${state.board.matchesCompleted}`, 28, 76);
     ctx.fillText(`Flux: ${Math.floor(state.fluxScore)}   Time: ${state.elapsedTime.toFixed(1)}s`, 28, 94);
 
     // Target circuit pattern display
