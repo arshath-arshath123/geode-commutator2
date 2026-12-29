@@ -77,6 +77,9 @@
       currentParticles: [],
       currentSpawnTimer: 0,
       flowOffset: 0,
+      targetPattern: {},
+      patternIndex: 0,
+      matchesCompleted: 0,
     },
   };
 
@@ -161,6 +164,9 @@
     state.board.pathways = pathways;
     state.board.currentParticles = [];
     state.board.currentSpawnTimer = 0;
+    state.board.patternIndex = 0;
+    state.board.matchesCompleted = 0;
+    setTargetPattern(0);
     updateCircuitState();
     state.board.rotors = [
       {
@@ -417,6 +423,52 @@
     }
   }
 
+  const TARGET_PATTERNS = [
+    { q1: true, q2: false, q3: true, q4: true, q5: false },
+    { q1: false, q2: true, q3: true, q4: false, q5: true },
+    { q1: true, q2: true, q3: false, q4: true, q5: true },
+    { q1: true, q2: false, q3: false, q4: false, q5: true },
+  ];
+
+  function setTargetPattern(index) {
+    state.board.patternIndex = index % TARGET_PATTERNS.length;
+    state.board.targetPattern = { ...TARGET_PATTERNS[state.board.patternIndex] };
+  }
+
+  function checkExactPatternMatch() {
+    const b = state.board;
+    const target = b.targetPattern;
+    if (!target) return false;
+
+    for (const n of b.nodes) {
+      if (n.type === "node" && n.active !== Boolean(target[n.id])) {
+        return false;
+      }
+    }
+
+    // Exact match achieved: reward player and advance to next pattern
+    state.fluxScore += 250;
+    state.resonance = Math.min(100, state.resonance + 20);
+    b.matchesCompleted += 1;
+
+    for (let i = 0; i < 18; i++) {
+      const a = (Math.PI * 2 * i) / 18;
+      const speed = 110 + Math.random() * 110;
+      state.particles.push({
+        x: b.cx,
+        y: b.cy,
+        vx: Math.cos(a) * speed,
+        vy: Math.sin(a) * speed,
+        life: 0.55,
+        maxLife: 0.55,
+        color: "#34d399",
+      });
+    }
+
+    setTargetPattern(b.patternIndex + 1);
+    return true;
+  }
+
   function flipNode(n) {
     if (!n || n.type !== "node" || n.cooldown > 0) return false;
     n.cooldown = 0.25;
@@ -432,6 +484,7 @@
       0.18
     );
     updateCircuitState();
+    checkExactPatternMatch();
     return true;
   }
 
@@ -981,9 +1034,32 @@
     ctx.font = "12px 'Segoe UI', sans-serif";
     const polarityLabel = state.polarity > 0 ? "AMETHYST (+)" : "CITRINE (-)";
     const activeOutputs = state.board.nodes.filter((n) => n.type === "output" && n.active).length;
-    ctx.fillText(`State: ${state.current}   Outputs: ${activeOutputs}/2`, 28, 58);
+    ctx.fillText(`State: ${state.current}   Outputs: ${activeOutputs}/2   Matches: ${state.board.matchesCompleted}`, 28, 58);
     ctx.fillText(`Polarity: ${polarityLabel}   Resonance: ${Math.round(state.resonance)}%`, 28, 76);
     ctx.fillText(`Flux: ${Math.floor(state.fluxScore)}   Time: ${state.elapsedTime.toFixed(1)}s`, 28, 94);
+
+    // Target circuit pattern display
+    const target = state.board.targetPattern;
+    if (target) {
+      const keys = ["q1", "q2", "q3", "q4", "q5"];
+      const startX = viewport.width - 250;
+      ctx.fillStyle = "rgba(15, 23, 42, 0.72)";
+      ctx.fillRect(startX, 16, 234, 52);
+      ctx.strokeStyle = "rgba(52, 211, 153, 0.35)";
+      ctx.strokeRect(startX, 16, 234, 52);
+
+      ctx.fillStyle = "#e2e8f0";
+      ctx.font = "600 11px 'Segoe UI', sans-serif";
+      ctx.fillText("TARGET CIRCUIT PATTERN", startX + 12, 34);
+
+      keys.forEach((k, idx) => {
+        const isOn = Boolean(target[k]);
+        const px = startX + 14 + idx * 42;
+        ctx.fillStyle = isOn ? "#34d399" : "#475569";
+        ctx.font = "600 11px 'Segoe UI', sans-serif";
+        ctx.fillText(`${k.toUpperCase()}:${isOn ? "1" : "0"}`, px, 54);
+      });
+    }
 
     // Controls hint
     ctx.fillStyle = "rgba(148, 163, 184, 0.7)";
