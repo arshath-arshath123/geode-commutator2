@@ -84,10 +84,12 @@
       targetPattern: {},
       patternIndex: 0,
       matchesCompleted: 0,
+      refundCount: 0,
       movesRemaining: 8,
       maxMoves: 8,
       cycleHoldTime: 0,
       requiredCycleTime: 3.0,
+      shardWarning: false,
       selectedNodeId: null,
       hoveredNodeId: null,
     },
@@ -268,6 +270,8 @@
     state.board.currentSpawnTimer = 0;
     state.board.patternIndex = 0;
     state.board.matchesCompleted = 0;
+    state.board.refundCount = 0;
+    state.board.shardWarning = false;
     state.board.maxMoves = state.level >= 2 ? 6 : 8;
     state.board.movesRemaining = state.board.maxMoves;
     state.board.cycleHoldTime = 0;
@@ -569,6 +573,7 @@
     state.fluxScore += 250;
     state.resonance = Math.min(100, state.resonance + 20);
     b.matchesCompleted += 1;
+    b.refundCount += 1;
     const refund = state.level >= 2 ? 2 : 3;
     b.movesRemaining = Math.min(b.maxMoves, b.movesRemaining + refund);
 
@@ -773,6 +778,7 @@
 
     // Update moving resonant crystal shards & check dangerous shard zones
     state.arcTimer -= dt;
+    state.board.shardWarning = false;
     for (const g of state.geodes) {
       g.phase += g.orbitSpeed * dt;
       g.x = g.baseX + Math.cos(g.phase) * g.orbitRadius;
@@ -780,6 +786,9 @@
       g.rotation += 0.4 * g.polarity * dt;
 
       const dist = Math.hypot(p.x - g.x, p.y - g.y);
+      if (dist < p.radius + g.dangerRadius + 16) {
+        state.board.shardWarning = true;
+      }
       if (dist < p.radius + g.dangerRadius) {
         state.resonance = Math.max(0, state.resonance - 12 * dt);
         if (Math.random() < 8 * dt) {
@@ -1207,38 +1216,65 @@
   }
 
   function drawHUD() {
-    const lowMoves = state.board.movesRemaining <= 2;
-    const warnPulse = lowMoves ? 0.5 + 0.5 * Math.sin(state.elapsedTime * 8) : 0;
+    const b = state.board;
+    const lowMoves = b.movesRemaining <= 2;
+    const warnPulse = lowMoves || b.shardWarning ? 0.5 + 0.5 * Math.sin(state.elapsedTime * 8) : 0;
 
-    ctx.fillStyle = "rgba(15, 23, 42, 0.72)";
-    ctx.fillRect(16, 16, 290, 96);
-    ctx.strokeStyle = lowMoves
+    ctx.fillStyle = "rgba(15, 23, 42, 0.78)";
+    ctx.fillRect(16, 16, 330, 148);
+    ctx.strokeStyle = lowMoves || b.shardWarning
       ? `rgba(248, 113, 113, ${0.5 + 0.5 * warnPulse})`
       : "rgba(148, 163, 184, 0.25)";
-    ctx.lineWidth = lowMoves ? 2 : 1;
-    ctx.strokeRect(16, 16, 290, 96);
+    ctx.lineWidth = lowMoves || b.shardWarning ? 2 : 1;
+    ctx.strokeRect(16, 16, 330, 148);
 
     ctx.fillStyle = "#f8fafc";
     ctx.font = "600 14px 'Segoe UI', sans-serif";
-    ctx.fillText("GEODE COMMUTATOR", 28, 38);
+    ctx.fillText(`GEODE COMMUTATOR  —  LEVEL ${state.level}`, 28, 36);
 
     if (lowMoves) {
       ctx.fillStyle = `rgba(248, 113, 113, ${0.7 + 0.3 * warnPulse})`;
       ctx.font = "700 11px 'Segoe UI', sans-serif";
-      ctx.fillText("LOW MOVES!", 214, 38);
+      ctx.fillText("LOW MOVES!", 262, 36);
     }
 
-    ctx.fillStyle = "#94a3b8";
-    ctx.font = "12px 'Segoe UI', sans-serif";
-    const polarityLabel = state.polarity > 0 ? "AMETHYST (+)" : "CITRINE (-)";
-    const activeOutputs = state.board.nodes.filter((n) => n.type === "output" && n.active).length;
-    const allSynced = state.board.rotors.every((r) => r.inSync);
+    const totalOutputs = b.nodes.filter((n) => n.type === "output").length;
+    const activeOutputs = b.nodes.filter((n) => n.type === "output" && n.active).length;
+    const totalContacts = b.nodes.filter((n) => n.type === "node").length;
+    const activeContacts = b.nodes.filter((n) => n.type === "node" && n.active).length;
+    const allSynced = b.rotors.every((r) => r.inSync);
     const circuitStatus = activeOutputs === totalOutputs && totalOutputs > 0 ? "CONNECTED" : "OPEN";
-    ctx.fillText(`Lvl: ${state.level}   Circuit: ${circuitStatus} (${activeOutputs}/${totalOutputs})   Sync: ${allSynced ? "OK" : "LOST"}`, 28, 58);
-    const reqMatches = state.board.requiredMatches || 1;
-    ctx.fillText(`Polarity: ${polarityLabel}   Resonance: ${Math.round(state.resonance)}%   Matches: ${state.board.matchesCompleted}/${reqMatches}`, 28, 76);
-    ctx.fillStyle = state.board.movesRemaining <= 2 ? "#f87171" : "#94a3b8";
-    ctx.fillText(`Flux: ${Math.floor(state.fluxScore)}   Moves: ${state.board.movesRemaining}/${state.board.maxMoves}   Cycle: ${state.board.cycleHoldTime.toFixed(1)}/${state.board.requiredCycleTime.toFixed(1)}s`, 28, 94);
+    const reqMatches = b.requiredMatches || 1;
+
+    ctx.font = "12px 'Segoe UI', sans-serif";
+    ctx.fillStyle = circuitStatus === "CONNECTED" ? "#34d399" : "#94a3b8";
+    ctx.fillText(`DC Flow: ${circuitStatus} (${activeOutputs}/${totalOutputs})   Score: ${Math.floor(state.fluxScore)} Flux`, 28, 56);
+
+    ctx.fillStyle = "#cbd5e1";
+    ctx.fillText(`Active Contacts: ${activeContacts}/${totalContacts}   Matches: ${b.matchesCompleted}/${reqMatches}`, 28, 74);
+
+    ctx.fillStyle = lowMoves ? "#f87171" : "#cbd5e1";
+    ctx.fillText(`Moves: ${b.movesRemaining}/${b.maxMoves}   Exact Refunds: ${b.refundCount}`, 28, 92);
+
+    ctx.fillStyle = allSynced ? "#34d399" : "#f87171";
+    ctx.fillText(`Rotors: ${b.rotors.length} Spinning   Sync: ${allSynced ? "OK" : "LOST"}`, 28, 110);
+
+    // Circuit synchronization progress bar
+    const syncPct = Math.min(1, b.cycleHoldTime / (b.requiredCycleTime || 3));
+    ctx.fillStyle = "#94a3b8";
+    ctx.fillText(`Sync Progress: ${b.cycleHoldTime.toFixed(1)}/${b.requiredCycleTime.toFixed(1)}s`, 28, 128);
+    ctx.fillStyle = "rgba(30, 41, 59, 0.9)";
+    ctx.fillRect(195, 118, 136, 10);
+    ctx.fillStyle = syncPct >= 1 ? "#34d399" : "#38bdf8";
+    ctx.fillRect(195, 118, 136 * syncPct, 10);
+
+    // Crystal shard warning indicator
+    ctx.fillStyle = b.shardWarning ? `rgba(248, 113, 113, ${0.75 + 0.25 * warnPulse})` : "#64748b";
+    ctx.fillText(
+      `Shard Hazard: ${b.shardWarning ? "DANGER — AVOID SHARD!" : state.level === 1 ? "INACTIVE (LVL 1)" : "CLEAR"}`,
+      28,
+      148
+    );
 
     // Target circuit pattern display
     const target = state.board.targetPattern;
