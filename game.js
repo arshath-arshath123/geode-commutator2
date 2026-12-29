@@ -81,6 +81,8 @@
       targetPattern: {},
       patternIndex: 0,
       matchesCompleted: 0,
+      movesRemaining: 8,
+      maxMoves: 8,
     },
   };
 
@@ -242,6 +244,7 @@
     state.board.currentSpawnTimer = 0;
     state.board.patternIndex = 0;
     state.board.matchesCompleted = 0;
+    state.board.movesRemaining = state.board.maxMoves;
     setTargetPattern(0);
     updateCircuitState();
   }
@@ -486,10 +489,11 @@
       }
     }
 
-    // Exact match achieved: reward player and advance to next pattern
+    // Exact match achieved: reward player, refund moves, and advance to next pattern
     state.fluxScore += 250;
     state.resonance = Math.min(100, state.resonance + 20);
     b.matchesCompleted += 1;
+    b.movesRemaining = Math.min(b.maxMoves, b.movesRemaining + 3);
 
     for (let i = 0; i < 18; i++) {
       const a = (Math.PI * 2 * i) / 18;
@@ -511,6 +515,8 @@
 
   function flipNode(n) {
     if (!n || n.type !== "node" || n.cooldown > 0) return false;
+    if (state.board.movesRemaining <= 0) return false;
+    state.board.movesRemaining -= 1;
     n.cooldown = 0.25;
     n.active = !n.active;
     n.polarity = state.polarity;
@@ -1078,7 +1084,8 @@
     const circuitStatus = activeOutputs === totalOutputs && totalOutputs > 0 ? "CONNECTED" : "OPEN";
     ctx.fillText(`Lvl: ${state.level}   Circuit: ${circuitStatus} (${activeOutputs}/${totalOutputs})   Sync: ${allSynced ? "OK" : "LOST"}`, 28, 58);
     ctx.fillText(`Polarity: ${polarityLabel}   Resonance: ${Math.round(state.resonance)}%   Matches: ${state.board.matchesCompleted}`, 28, 76);
-    ctx.fillText(`Flux: ${Math.floor(state.fluxScore)}   Time: ${state.elapsedTime.toFixed(1)}s`, 28, 94);
+    ctx.fillStyle = state.board.movesRemaining <= 2 ? "#f87171" : "#94a3b8";
+    ctx.fillText(`Flux: ${Math.floor(state.fluxScore)}   Moves: ${state.board.movesRemaining}/${state.board.maxMoves}   Time: ${state.elapsedTime.toFixed(1)}s`, 28, 94);
 
     // Target circuit pattern display
     const target = state.board.targetPattern;
