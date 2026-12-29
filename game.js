@@ -37,6 +37,7 @@
   // --- Custom Simulation State Variables ---
   const state = {
     current: GAME_STATES.MENU,
+    level: 1,
     elapsedTime: 0,
     tickCount: 0,
     resonance: 100,       // Core resonance (%)
@@ -108,7 +109,7 @@
     state.player.angle = 0;
     state.player.pulseTimer = 0;
 
-    state.geodes = spawnInitialGeodes(6);
+    state.geodes = state.level === 1 ? [] : spawnInitialGeodes(6);
     state.particles = [];
     state.arcs = [];
     state.arcTimer = 0;
@@ -135,80 +136,114 @@
     const topY = cy - bh * 0.28;
     const botY = cy + bh * 0.28;
 
-    const nodes = [
-      { id: "in1", label: "IN-1", type: "input", x: leftX, y: topY, polarity: 1, active: true, cooldown: 0, glowPhase: 0 },
-      { id: "in2", label: "IN-2", type: "input", x: leftX, y: botY, polarity: -1, active: true, cooldown: 0, glowPhase: 1 },
-      { id: "q1", label: "Q1", type: "node", x: midLeftX, y: topY, polarity: 1, active: true, cooldown: 0, glowPhase: 0.5 },
-      { id: "q2", label: "Q2", type: "node", x: midLeftX, y: botY, polarity: -1, active: false, cooldown: 0, glowPhase: 1.5 },
-      { id: "q3", label: "Q3", type: "node", x: cx, y: cy, polarity: 1, active: false, cooldown: 0, glowPhase: 2.0 },
-      { id: "q4", label: "Q4", type: "node", x: midRightX, y: topY, polarity: 1, active: true, cooldown: 0, glowPhase: 2.5 },
-      { id: "q5", label: "Q5", type: "node", x: midRightX, y: botY, polarity: -1, active: false, cooldown: 0, glowPhase: 3.0 },
-      { id: "out1", label: "OUT-1", type: "output", x: rightX, y: topY, polarity: 1, active: true, cooldown: 0, glowPhase: 0.8 },
-      { id: "out2", label: "OUT-2", type: "output", x: rightX, y: botY, polarity: -1, active: true, cooldown: 0, glowPhase: 1.8 },
-    ];
+    let nodes;
+    let pathways;
+    let rotors;
 
-    const pathways = [
-      { from: "in1", to: "q1" },
-      { from: "in2", to: "q2" },
-      { from: "q1", to: "q3" },
-      { from: "q2", to: "q3" },
-      { from: "q1", to: "q4" },
-      { from: "q2", to: "q5" },
-      { from: "q3", to: "q4" },
-      { from: "q3", to: "q5" },
-      { from: "q4", to: "out1" },
-      { from: "q5", to: "out2" },
-    ];
+    if (state.level === 1) {
+      // Level 1: Beginner-friendly board (1 source, 2 contact nodes, 1 output, 1 rotor)
+      nodes = [
+        { id: "in1", label: "IN-1", type: "input", x: leftX, y: cy, polarity: 1, active: true, cooldown: 0, glowPhase: 0 },
+        { id: "q1", label: "Q1", type: "node", x: midLeftX, y: cy, polarity: 1, active: true, cooldown: 0, glowPhase: 0.5 },
+        { id: "q2", label: "Q2", type: "node", x: midRightX, y: cy, polarity: 1, active: false, cooldown: 0, glowPhase: 1.5 },
+        { id: "out1", label: "OUT-1", type: "output", x: rightX, y: cy, polarity: 1, active: false, cooldown: 0, glowPhase: 0.8 },
+      ];
+      pathways = [
+        { from: "in1", to: "q1" },
+        { from: "q1", to: "q2" },
+        { from: "q2", to: "out1" },
+      ];
+      rotors = [
+        {
+          x: cx,
+          y: cy - bh * 0.26,
+          radius: 30,
+          angle: 0,
+          speed: 1.2,
+          direction: 1,
+          teeth: 8,
+          style: "gear",
+          pulsePhase: 0,
+          linkedNodes: ["q1", "q2"],
+          inSync: true,
+        },
+      ];
+    } else {
+      nodes = [
+        { id: "in1", label: "IN-1", type: "input", x: leftX, y: topY, polarity: 1, active: true, cooldown: 0, glowPhase: 0 },
+        { id: "in2", label: "IN-2", type: "input", x: leftX, y: botY, polarity: -1, active: true, cooldown: 0, glowPhase: 1 },
+        { id: "q1", label: "Q1", type: "node", x: midLeftX, y: topY, polarity: 1, active: true, cooldown: 0, glowPhase: 0.5 },
+        { id: "q2", label: "Q2", type: "node", x: midLeftX, y: botY, polarity: -1, active: false, cooldown: 0, glowPhase: 1.5 },
+        { id: "q3", label: "Q3", type: "node", x: cx, y: cy, polarity: 1, active: false, cooldown: 0, glowPhase: 2.0 },
+        { id: "q4", label: "Q4", type: "node", x: midRightX, y: topY, polarity: 1, active: true, cooldown: 0, glowPhase: 2.5 },
+        { id: "q5", label: "Q5", type: "node", x: midRightX, y: botY, polarity: -1, active: false, cooldown: 0, glowPhase: 3.0 },
+        { id: "out1", label: "OUT-1", type: "output", x: rightX, y: topY, polarity: 1, active: true, cooldown: 0, glowPhase: 0.8 },
+        { id: "out2", label: "OUT-2", type: "output", x: rightX, y: botY, polarity: -1, active: true, cooldown: 0, glowPhase: 1.8 },
+      ];
+      pathways = [
+        { from: "in1", to: "q1" },
+        { from: "in2", to: "q2" },
+        { from: "q1", to: "q3" },
+        { from: "q2", to: "q3" },
+        { from: "q1", to: "q4" },
+        { from: "q2", to: "q5" },
+        { from: "q3", to: "q4" },
+        { from: "q3", to: "q5" },
+        { from: "q4", to: "out1" },
+        { from: "q5", to: "out2" },
+      ];
+      rotors = [
+        {
+          x: cx - bw * 0.24,
+          y: cy,
+          radius: 34,
+          angle: 0,
+          speed: 1.5,
+          direction: 1,
+          teeth: 8,
+          style: "gear",
+          pulsePhase: 0,
+          linkedNodes: ["q1", "q2"],
+          inSync: true,
+        },
+        {
+          x: cx,
+          y: cy,
+          radius: 46,
+          angle: 0.4,
+          speed: 2.2,
+          direction: -1,
+          teeth: 10,
+          style: "commutator",
+          pulsePhase: 1.2,
+          linkedNodes: ["q3"],
+          inSync: true,
+        },
+        {
+          x: cx + bw * 0.24,
+          y: cy,
+          radius: 34,
+          angle: 0.9,
+          speed: 2.9,
+          direction: 1,
+          teeth: 6,
+          style: "turbine",
+          pulsePhase: 2.4,
+          linkedNodes: ["q4", "q5"],
+          inSync: true,
+        },
+      ];
+    }
 
     state.board.nodes = nodes;
     state.board.pathways = pathways;
+    state.board.rotors = rotors;
     state.board.currentParticles = [];
     state.board.currentSpawnTimer = 0;
     state.board.patternIndex = 0;
     state.board.matchesCompleted = 0;
     setTargetPattern(0);
     updateCircuitState();
-    state.board.rotors = [
-      {
-        x: cx - bw * 0.24,
-        y: cy,
-        radius: 34,
-        angle: 0,
-        speed: 1.5,
-        direction: 1,
-        teeth: 8,
-        style: "gear",
-        pulsePhase: 0,
-        linkedNodes: ["q1", "q2"],
-        inSync: true,
-      },
-      {
-        x: cx,
-        y: cy,
-        radius: 46,
-        angle: 0.4,
-        speed: 2.2,
-        direction: -1,
-        teeth: 10,
-        style: "commutator",
-        pulsePhase: 1.2,
-        linkedNodes: ["q3"],
-        inSync: true,
-      },
-      {
-        x: cx + bw * 0.24,
-        y: cy,
-        radius: 34,
-        angle: 0.9,
-        speed: 2.9,
-        direction: 1,
-        teeth: 6,
-        style: "turbine",
-        pulsePhase: 2.4,
-        linkedNodes: ["q4", "q5"],
-        inSync: true,
-      },
-    ];
   }
 
   function buildGeodeHollowEnvironment() {
@@ -423,6 +458,10 @@
     }
   }
 
+  const LEVEL_1_PATTERNS = [
+    { q1: true, q2: true },
+  ];
+
   const TARGET_PATTERNS = [
     { q1: true, q2: false, q3: true, q4: true, q5: false },
     { q1: false, q2: true, q3: true, q4: false, q5: true },
@@ -431,8 +470,9 @@
   ];
 
   function setTargetPattern(index) {
-    state.board.patternIndex = index % TARGET_PATTERNS.length;
-    state.board.targetPattern = { ...TARGET_PATTERNS[state.board.patternIndex] };
+    const list = state.level === 1 ? LEVEL_1_PATTERNS : TARGET_PATTERNS;
+    state.board.patternIndex = index % list.length;
+    state.board.targetPattern = { ...list[state.board.patternIndex] };
   }
 
   function checkExactPatternMatch() {
@@ -1033,15 +1073,16 @@
     ctx.fillStyle = "#94a3b8";
     ctx.font = "12px 'Segoe UI', sans-serif";
     const polarityLabel = state.polarity > 0 ? "AMETHYST (+)" : "CITRINE (-)";
+    const totalOutputs = state.board.nodes.filter((n) => n.type === "output").length;
     const activeOutputs = state.board.nodes.filter((n) => n.type === "output" && n.active).length;
-    ctx.fillText(`State: ${state.current}   Outputs: ${activeOutputs}/2   Matches: ${state.board.matchesCompleted}`, 28, 58);
+    ctx.fillText(`Lvl: ${state.level}   Outputs: ${activeOutputs}/${totalOutputs}   Matches: ${state.board.matchesCompleted}`, 28, 58);
     ctx.fillText(`Polarity: ${polarityLabel}   Resonance: ${Math.round(state.resonance)}%`, 28, 76);
     ctx.fillText(`Flux: ${Math.floor(state.fluxScore)}   Time: ${state.elapsedTime.toFixed(1)}s`, 28, 94);
 
     // Target circuit pattern display
     const target = state.board.targetPattern;
     if (target) {
-      const keys = ["q1", "q2", "q3", "q4", "q5"];
+      const keys = Object.keys(target);
       const startX = viewport.width - 250;
       ctx.fillStyle = "rgba(15, 23, 42, 0.72)";
       ctx.fillRect(startX, 16, 234, 52);
