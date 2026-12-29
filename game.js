@@ -88,6 +88,8 @@
       maxMoves: 8,
       cycleHoldTime: 0,
       requiredCycleTime: 3.0,
+      selectedNodeId: null,
+      hoveredNodeId: null,
     },
   };
 
@@ -424,7 +426,25 @@
       }
     } else if (key === "f") {
       if (state.current === GAME_STATES.PLAYING) {
-        flipNearestNode();
+        const sel = state.board.nodes.find((n) => n.id === state.board.selectedNodeId);
+        if (sel) flipNode(sel);
+        else flipNearestNode();
+      }
+    } else if (key === "tab") {
+      e.preventDefault();
+      if (state.current === GAME_STATES.PLAYING) {
+        const qNodes = state.board.nodes.filter((n) => n.type === "node");
+        if (qNodes.length) {
+          const idx = qNodes.findIndex((n) => n.id === state.board.selectedNodeId);
+          state.board.selectedNodeId = qNodes[(idx + 1) % qNodes.length].id;
+        }
+      }
+    } else if (key >= "1" && key <= "7") {
+      if (state.current === GAME_STATES.PLAYING) {
+        const targetId = `q${key}`;
+        if (state.board.nodes.some((n) => n.id === targetId)) {
+          state.board.selectedNodeId = targetId;
+        }
       }
     } else if (key === "p" || key === "escape") {
       if (state.current === GAME_STATES.PLAYING) {
@@ -446,6 +466,8 @@
     const rect = canvas.getBoundingClientRect();
     input.mouse.x = e.clientX - rect.left;
     input.mouse.y = e.clientY - rect.top;
+    const hovered = findNodeAt(input.mouse.x, input.mouse.y, 24);
+    state.board.hoveredNodeId = hovered ? hovered.id : null;
   });
 
   canvas.addEventListener("mousedown", (e) => {
@@ -478,6 +500,7 @@
     } else if (state.current === GAME_STATES.PLAYING) {
       const clickedNode = findNodeAt(mx, my, 24);
       if (clickedNode) {
+        state.board.selectedNodeId = clickedNode.id;
         flipNode(clickedNode);
       } else {
         triggerCommutatorPulse();
@@ -1145,6 +1168,30 @@
     ctx.fillStyle = coreColor;
     ctx.fill();
 
+    // Node & connection inspector bar at bottom of board
+    const inspectId = b.hoveredNodeId || b.selectedNodeId;
+    if (inspectId) {
+      const insp = nodeMap.get(inspectId);
+      if (insp) {
+        const links = b.pathways
+          .filter((pt) => pt.from === insp.id || pt.to === insp.id)
+          .map((pt) => `${pt.from.toUpperCase()}→${pt.to.toUpperCase()}`)
+          .join(", ");
+        ctx.fillStyle = "rgba(15, 23, 42, 0.88)";
+        ctx.fillRect(x0, y0 + b.height + 8, b.width, 24);
+        ctx.strokeStyle = "rgba(56, 189, 248, 0.35)";
+        ctx.lineWidth = 1;
+        ctx.strokeRect(x0, y0 + b.height + 8, b.width, 24);
+        ctx.fillStyle = "#e2e8f0";
+        ctx.font = "11px 'Segoe UI', sans-serif";
+        ctx.fillText(
+          `Selected: ${insp.label} [${insp.active ? "ON" : "OFF"}]  |  Links: ${links}`,
+          x0 + 10,
+          y0 + b.height + 24
+        );
+      }
+    }
+
     ctx.restore();
   }
 
@@ -1220,7 +1267,7 @@
     // Controls hint
     ctx.fillStyle = "rgba(148, 163, 184, 0.7)";
     ctx.font = "12px 'Segoe UI', sans-serif";
-    ctx.fillText("WASD/Arrows: Move  |  F/Click Node: Flip Contact  |  Space: Pulse  |  P: Pause  |  R: Reset", 16, viewport.height - 16);
+    ctx.fillText("WASD/Arrows: Move  |  1-7/Tab: Select Node  |  F/Click Node: Flip  |  Space: Pulse  |  P: Pause  |  R: Reset", 16, viewport.height - 16);
   }
 
   function drawOverlay(title, subtitle) {
@@ -1447,6 +1494,18 @@
       ctx.fillStyle = n.active ? onColor : "#334155";
       ctx.fill();
 
+      // Selection / hover ring
+      const isInspected = n.id === b.selectedNodeId || n.id === b.hoveredNodeId;
+      if (isInspected) {
+        ctx.beginPath();
+        ctx.arc(0, 0, r + 6, 0, Math.PI * 2);
+        ctx.strokeStyle = "#f8fafc";
+        ctx.lineWidth = 1.5;
+        ctx.setLineDash([4, 3]);
+        ctx.stroke();
+        ctx.setLineDash([]);
+      }
+
       // Label + ON/OFF state tag for quartz nodes
       ctx.shadowBlur = 0;
       ctx.fillStyle = n.active ? "#f8fafc" : "#64748b";
@@ -1455,6 +1514,30 @@
       const tag = n.type === "node" ? `${n.label} [${n.active ? "ON" : "OFF"}]` : n.label;
       ctx.fillText(tag, 0, r + 13);
       ctx.restore();
+    }
+
+    // Node & connection inspector bar at bottom of board
+    const inspectId = b.hoveredNodeId || b.selectedNodeId;
+    if (inspectId) {
+      const insp = nodeMap.get(inspectId);
+      if (insp) {
+        const links = b.pathways
+          .filter((pt) => pt.from === insp.id || pt.to === insp.id)
+          .map((pt) => `${pt.from.toUpperCase()}→${pt.to.toUpperCase()}`)
+          .join(", ");
+        ctx.fillStyle = "rgba(15, 23, 42, 0.88)";
+        ctx.fillRect(x0, y0 + b.height + 8, b.width, 24);
+        ctx.strokeStyle = "rgba(56, 189, 248, 0.35)";
+        ctx.lineWidth = 1;
+        ctx.strokeRect(x0, y0 + b.height + 8, b.width, 24);
+        ctx.fillStyle = "#e2e8f0";
+        ctx.font = "11px 'Segoe UI', sans-serif";
+        ctx.fillText(
+          `Selected: ${insp.label} [${insp.active ? "ON" : "OFF"}]  |  Links: ${links}`,
+          x0 + 10,
+          y0 + b.height + 24
+        );
+      }
     }
 
     ctx.restore();
