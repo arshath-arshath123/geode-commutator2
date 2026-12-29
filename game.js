@@ -367,10 +367,19 @@
     for (let i = 0; i < count; i++) {
       const angle = (Math.PI * 2 * i) / count;
       const dist = Math.min(viewport.width, viewport.height) * 0.28;
+      const bx = Math.max(margin, Math.min(viewport.width - margin, viewport.width / 2 + Math.cos(angle) * dist));
+      const by = Math.max(margin, Math.min(viewport.height - margin, viewport.height / 2 + Math.sin(angle) * dist));
+      const r = 16 + (i % 3) * 4;
       nodes.push({
-        x: Math.max(margin, Math.min(viewport.width - margin, viewport.width / 2 + Math.cos(angle) * dist)),
-        y: Math.max(margin, Math.min(viewport.height - margin, viewport.height / 2 + Math.sin(angle) * dist)),
-        radius: 16 + (i % 3) * 4,
+        x: bx,
+        y: by,
+        baseX: bx,
+        baseY: by,
+        radius: r,
+        dangerRadius: r + 14,
+        orbitRadius: 28 + (i % 3) * 14,
+        orbitSpeed: (0.9 + (i % 3) * 0.35) * (i % 2 === 0 ? 1 : -1),
+        phase: angle,
         polarity: i % 2 === 0 ? 1 : -1,
         charge: 0.5,
         rotation: angle,
@@ -735,20 +744,27 @@
       p.pulseTimer = Math.max(0, p.pulseTimer - dt);
     }
 
-    // Update geode nodes & electrical arcs
+    // Update moving resonant crystal shards & check dangerous shard zones
     state.arcTimer -= dt;
     for (const g of state.geodes) {
+      g.phase += g.orbitSpeed * dt;
+      g.x = g.baseX + Math.cos(g.phase) * g.orbitRadius;
+      g.y = g.baseY + Math.sin(g.phase * 1.5) * g.orbitRadius * 0.65;
       g.rotation += 0.4 * g.polarity * dt;
+
       const dist = Math.hypot(p.x - g.x, p.y - g.y);
-      if (dist < p.radius + g.radius + 36) {
-        if (g.polarity === state.polarity) {
-          g.charge = Math.min(1, g.charge + 0.35 * dt);
-          state.fluxScore += 25 * dt;
-          if (Math.random() < 6 * dt) {
-            spawnElectricalArc(p.x, p.y, g.x, g.y, state.polarity > 0 ? "#d8b4fe" : "#7dd3fc", 0.14);
-          }
-        } else {
-          g.charge = Math.max(0.1, g.charge - 0.25 * dt);
+      if (dist < p.radius + g.dangerRadius) {
+        state.resonance = Math.max(0, state.resonance - 12 * dt);
+        if (Math.random() < 8 * dt) {
+          spawnElectricalArc(p.x, p.y, g.x, g.y, "#f87171", 0.14);
+        }
+      }
+
+      // Check if shard danger zone shorts out any active quartz node
+      for (const n of state.board.nodes) {
+        if (n.type === "node" && n.active && Math.hypot(n.x - g.x, n.y - g.y) < g.dangerRadius + 13) {
+          n.active = false;
+          updateCircuitState();
         }
       }
     }
@@ -1049,6 +1065,15 @@
       ctx.save();
       ctx.translate(g.x, g.y);
       ctx.rotate(g.rotation);
+
+      // Dangerous shard zone boundary
+      ctx.beginPath();
+      ctx.arc(0, 0, g.dangerRadius, 0, Math.PI * 2);
+      ctx.strokeStyle = "rgba(248, 113, 113, 0.45)";
+      ctx.lineWidth = 1.5;
+      ctx.setLineDash([5, 5]);
+      ctx.stroke();
+      ctx.setLineDash([]);
 
       // Resonance aura
       ctx.beginPath();
