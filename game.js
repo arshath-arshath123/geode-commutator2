@@ -266,6 +266,7 @@
     state.board.currentSpawnTimer = 0;
     state.board.patternIndex = 0;
     state.board.matchesCompleted = 0;
+    state.board.maxMoves = state.level >= 2 ? 6 : 8;
     state.board.movesRemaining = state.board.maxMoves;
     state.board.cycleHoldTime = 0;
     state.lossReason = "";
@@ -543,7 +544,8 @@
     state.fluxScore += 250;
     state.resonance = Math.min(100, state.resonance + 20);
     b.matchesCompleted += 1;
-    b.movesRemaining = Math.min(b.maxMoves, b.movesRemaining + 3);
+    const refund = state.level >= 2 ? 2 : 3;
+    b.movesRemaining = Math.min(b.maxMoves, b.movesRemaining + refund);
 
     for (let i = 0; i < 18; i++) {
       const a = (Math.PI * 2 * i) / 18;
@@ -1155,15 +1157,26 @@
   }
 
   function drawHUD() {
+    const lowMoves = state.board.movesRemaining <= 2;
+    const warnPulse = lowMoves ? 0.5 + 0.5 * Math.sin(state.elapsedTime * 8) : 0;
+
     ctx.fillStyle = "rgba(15, 23, 42, 0.72)";
-    ctx.fillRect(16, 16, 270, 96);
-    ctx.strokeStyle = "rgba(148, 163, 184, 0.25)";
-    ctx.lineWidth = 1;
-    ctx.strokeRect(16, 16, 270, 96);
+    ctx.fillRect(16, 16, 290, 96);
+    ctx.strokeStyle = lowMoves
+      ? `rgba(248, 113, 113, ${0.5 + 0.5 * warnPulse})`
+      : "rgba(148, 163, 184, 0.25)";
+    ctx.lineWidth = lowMoves ? 2 : 1;
+    ctx.strokeRect(16, 16, 290, 96);
 
     ctx.fillStyle = "#f8fafc";
     ctx.font = "600 14px 'Segoe UI', sans-serif";
     ctx.fillText("GEODE COMMUTATOR", 28, 38);
+
+    if (lowMoves) {
+      ctx.fillStyle = `rgba(248, 113, 113, ${0.7 + 0.3 * warnPulse})`;
+      ctx.font = "700 11px 'Segoe UI', sans-serif";
+      ctx.fillText("LOW MOVES!", 214, 38);
+    }
 
     ctx.fillStyle = "#94a3b8";
     ctx.font = "12px 'Segoe UI', sans-serif";
