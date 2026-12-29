@@ -173,6 +173,8 @@
         teeth: 8,
         style: "gear",
         pulsePhase: 0,
+        linkedNodes: ["q1", "q2"],
+        inSync: true,
       },
       {
         x: cx,
@@ -184,6 +186,8 @@
         teeth: 10,
         style: "commutator",
         pulsePhase: 1.2,
+        linkedNodes: ["q3"],
+        inSync: true,
       },
       {
         x: cx + bw * 0.24,
@@ -195,6 +199,8 @@
         teeth: 6,
         style: "turbine",
         pulsePhase: 2.4,
+        linkedNodes: ["q4", "q5"],
+        inSync: true,
       },
     ];
   }
@@ -634,14 +640,44 @@
     // Advance circuit current flow animation
     state.board.flowOffset = (state.board.flowOffset + dt * 55) % 24;
 
-    // Continuously spin mechanical rotors while game is running
-    for (const rotor of state.board.rotors) {
+    // Continuously spin mechanical rotors & enforce synchronization with commutator contacts
+    const b = state.board;
+    const nodeMap = new Map(b.nodes.map((n) => [n.id, n]));
+    let circuitDirty = false;
+
+    for (const rotor of b.rotors) {
       rotor.angle += rotor.speed * rotor.direction * dt;
       rotor.pulsePhase += dt * 3;
+
+      const wasInSync = rotor.inSync;
+      rotor.inSync = Math.cos(rotor.angle) > -0.35;
+
+      // When a rotor leaves its sync window, it trips its linked quartz contacts OFF
+      if (wasInSync && !rotor.inSync && rotor.linkedNodes) {
+        for (const nodeId of rotor.linkedNodes) {
+          const linked = nodeMap.get(nodeId);
+          if (linked && linked.active) {
+            linked.active = false;
+            circuitDirty = true;
+          }
+        }
+      }
+    }
+
+    if (circuitDirty) {
+      updateCircuitState();
+    }
+
+    // Update resonance based on active output current flow
+    const activeOutputs = b.nodes.filter((n) => n.type === "output" && n.active).length;
+    if (activeOutputs > 0) {
+      state.resonance = Math.min(100, state.resonance + activeOutputs * 2.5 * dt);
+      state.fluxScore += activeOutputs * 8 * dt;
+    } else {
+      state.resonance = Math.max(0, state.resonance - 4 * dt);
     }
 
     // Direct current (DC) particle simulation along connected pathways
-    const b = state.board;
     b.currentSpawnTimer -= dt;
     if (b.currentSpawnTimer <= 0) {
       b.currentSpawnTimer = 0.14;
@@ -944,8 +980,9 @@
     ctx.fillStyle = "#94a3b8";
     ctx.font = "12px 'Segoe UI', sans-serif";
     const polarityLabel = state.polarity > 0 ? "AMETHYST (+)" : "CITRINE (-)";
-    ctx.fillText(`State: ${state.current}`, 28, 58);
-    ctx.fillText(`Polarity: ${polarityLabel}`, 28, 76);
+    const activeOutputs = state.board.nodes.filter((n) => n.type === "output" && n.active).length;
+    ctx.fillText(`State: ${state.current}   Outputs: ${activeOutputs}/2`, 28, 58);
+    ctx.fillText(`Polarity: ${polarityLabel}   Resonance: ${Math.round(state.resonance)}%`, 28, 76);
     ctx.fillText(`Flux: ${Math.floor(state.fluxScore)}   Time: ${state.elapsedTime.toFixed(1)}s`, 28, 94);
 
     // Controls hint
@@ -1050,14 +1087,20 @@
         }
       }
 
-      // Inner rotor hub
+      // Inner rotor hub (color-coded by synchronization state)
       ctx.beginPath();
       ctx.arc(0, 0, 8, 0, Math.PI * 2);
       ctx.fillStyle = "#0f172a";
       ctx.fill();
-      ctx.strokeStyle = "#94a3b8";
-      ctx.lineWidth = 1.5;
+      ctx.strokeStyle = rotor.inSync ? "#34d399" : "#f87171";
+      ctx.lineWidth = 2;
       ctx.stroke();
+
+      // Synchronization notch marker on rotor
+      ctx.beginPath();
+      ctx.arc(rotor.radius - 4, 0, 3, 0, Math.PI * 2);
+      ctx.fillStyle = rotor.inSync ? "#34d399" : "#f87171";
+      ctx.fill();
 
       ctx.restore();
     }
