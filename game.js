@@ -72,6 +72,7 @@
       height: 240,
       nodes: [],
       pathways: [],
+      rotors: [],
       flowOffset: 0,
     },
   };
@@ -155,6 +156,41 @@
 
     state.board.nodes = nodes;
     state.board.pathways = pathways;
+    state.board.rotors = [
+      {
+        x: cx - bw * 0.24,
+        y: cy,
+        radius: 34,
+        angle: 0,
+        speed: 1.5,
+        direction: 1,
+        teeth: 8,
+        style: "gear",
+        pulsePhase: 0,
+      },
+      {
+        x: cx,
+        y: cy,
+        radius: 46,
+        angle: 0.4,
+        speed: 2.2,
+        direction: -1,
+        teeth: 10,
+        style: "commutator",
+        pulsePhase: 1.2,
+      },
+      {
+        x: cx + bw * 0.24,
+        y: cy,
+        radius: 34,
+        angle: 0.9,
+        speed: 2.9,
+        direction: 1,
+        teeth: 6,
+        style: "turbine",
+        pulsePhase: 2.4,
+      },
+    ];
   }
 
   function buildGeodeHollowEnvironment() {
@@ -417,6 +453,12 @@
 
     // Advance circuit current flow animation
     state.board.flowOffset = (state.board.flowOffset + dt * 55) % 24;
+
+    // Continuously spin mechanical rotors while game is running
+    for (const rotor of state.board.rotors) {
+      rotor.angle += rotor.speed * rotor.direction * dt;
+      rotor.pulsePhase += dt * 3;
+    }
 
     // Update particles
     for (let i = state.particles.length - 1; i >= 0; i--) {
@@ -729,6 +771,82 @@
     ctx.roundRect(x0, y0, b.width, b.height, 14);
     ctx.fill();
     ctx.stroke();
+
+    // Spinning mechanical rotors inside the commutator board
+    for (const rotor of b.rotors) {
+      ctx.save();
+      ctx.translate(rotor.x, rotor.y);
+      ctx.rotate(rotor.angle);
+
+      const pulse = 0.55 + 0.45 * Math.sin(rotor.pulsePhase);
+
+      // Outer mechanical ring / gear teeth
+      ctx.strokeStyle = "rgba(148, 163, 184, 0.45)";
+      ctx.fillStyle = "rgba(30, 41, 59, 0.65)";
+      ctx.lineWidth = 2;
+
+      if (rotor.style === "gear") {
+        ctx.beginPath();
+        for (let i = 0; i < rotor.teeth * 2; i++) {
+          const a = (Math.PI * 2 * i) / (rotor.teeth * 2);
+          const rad = i % 2 === 0 ? rotor.radius : rotor.radius - 6;
+          const px = Math.cos(a) * rad;
+          const py = Math.sin(a) * rad;
+          if (i === 0) ctx.moveTo(px, py);
+          else ctx.lineTo(px, py);
+        }
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+      } else if (rotor.style === "turbine") {
+        ctx.beginPath();
+        ctx.arc(0, 0, rotor.radius, 0, Math.PI * 2);
+        ctx.stroke();
+        for (let i = 0; i < rotor.teeth; i++) {
+          const a = (Math.PI * 2 * i) / rotor.teeth;
+          ctx.beginPath();
+          ctx.moveTo(0, 0);
+          ctx.quadraticCurveTo(
+            Math.cos(a + 0.35) * rotor.radius * 0.6,
+            Math.sin(a + 0.35) * rotor.radius * 0.6,
+            Math.cos(a) * (rotor.radius - 3),
+            Math.sin(a) * (rotor.radius - 3)
+          );
+          ctx.strokeStyle = `rgba(56, 189, 248, ${0.35 + 0.3 * pulse})`;
+          ctx.stroke();
+        }
+      } else {
+        // Commutator split-ring rotor
+        ctx.beginPath();
+        ctx.arc(0, 0, rotor.radius, 0, Math.PI * 2);
+        ctx.setLineDash([12, 6]);
+        ctx.strokeStyle = `rgba(192, 132, 252, ${0.45 + 0.35 * pulse})`;
+        ctx.lineWidth = 3;
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        for (let i = 0; i < 4; i++) {
+          const a = (Math.PI * 2 * i) / 4;
+          ctx.beginPath();
+          ctx.moveTo(Math.cos(a) * 10, Math.sin(a) * 10);
+          ctx.lineTo(Math.cos(a) * (rotor.radius - 6), Math.sin(a) * (rotor.radius - 6));
+          ctx.strokeStyle = "rgba(148, 163, 184, 0.5)";
+          ctx.lineWidth = 2;
+          ctx.stroke();
+        }
+      }
+
+      // Inner rotor hub
+      ctx.beginPath();
+      ctx.arc(0, 0, 8, 0, Math.PI * 2);
+      ctx.fillStyle = "#0f172a";
+      ctx.fill();
+      ctx.strokeStyle = "#94a3b8";
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+
+      ctx.restore();
+    }
 
     const nodeMap = new Map(b.nodes.map((n) => [n.id, n]));
 
