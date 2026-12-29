@@ -181,9 +181,11 @@
         { id: "in2", label: "IN-2", type: "input", x: leftX, y: botY, polarity: -1, active: true, cooldown: 0, glowPhase: 1 },
         { id: "q1", label: "Q1", type: "node", x: midLeftX, y: topY, polarity: 1, active: true, cooldown: 0, glowPhase: 0.5 },
         { id: "q2", label: "Q2", type: "node", x: midLeftX, y: botY, polarity: -1, active: false, cooldown: 0, glowPhase: 1.5 },
-        { id: "q3", label: "Q3", type: "node", x: cx, y: cy, polarity: 1, active: false, cooldown: 0, glowPhase: 2.0 },
-        { id: "q4", label: "Q4", type: "node", x: midRightX, y: topY, polarity: 1, active: true, cooldown: 0, glowPhase: 2.5 },
-        { id: "q5", label: "Q5", type: "node", x: midRightX, y: botY, polarity: -1, active: false, cooldown: 0, glowPhase: 3.0 },
+        { id: "q3", label: "Q3", type: "node", x: cx, y: topY - 14, polarity: 1, active: false, cooldown: 0, glowPhase: 2.0 },
+        { id: "q4", label: "Q4", type: "node", x: cx, y: cy, polarity: 1, active: true, cooldown: 0, glowPhase: 2.2 },
+        { id: "q5", label: "Q5", type: "node", x: cx, y: botY + 14, polarity: -1, active: false, cooldown: 0, glowPhase: 2.4 },
+        { id: "q6", label: "Q6", type: "node", x: midRightX, y: topY, polarity: 1, active: true, cooldown: 0, glowPhase: 2.7 },
+        { id: "q7", label: "Q7", type: "node", x: midRightX, y: botY, polarity: -1, active: false, cooldown: 0, glowPhase: 3.0 },
         { id: "out1", label: "OUT-1", type: "output", x: rightX, y: topY, polarity: 1, active: true, cooldown: 0, glowPhase: 0.8 },
         { id: "out2", label: "OUT-2", type: "output", x: rightX, y: botY, polarity: -1, active: true, cooldown: 0, glowPhase: 1.8 },
       ];
@@ -191,17 +193,15 @@
         { from: "in1", to: "q1" },
         { from: "in2", to: "q2" },
         { from: "q1", to: "q3" },
-        { from: "q2", to: "q3" },
         { from: "q1", to: "q4" },
-        { from: "q2", to: "q5" },
-        { from: "q1", to: "q5" },
         { from: "q2", to: "q4" },
-        { from: "q3", to: "q4" },
-        { from: "q3", to: "q5" },
-        { from: "q4", to: "out1" },
-        { from: "q5", to: "out2" },
-        { from: "q3", to: "out1" },
-        { from: "q3", to: "out2" },
+        { from: "q2", to: "q5" },
+        { from: "q3", to: "q6" },
+        { from: "q4", to: "q6" },
+        { from: "q4", to: "q7" },
+        { from: "q5", to: "q7" },
+        { from: "q6", to: "out1" },
+        { from: "q7", to: "out2" },
       ];
       rotors = [
         {
@@ -508,10 +508,9 @@
   ];
 
   const TARGET_PATTERNS = [
-    { q1: true, q2: false, q3: true, q4: true, q5: false },
-    { q1: false, q2: true, q3: true, q4: false, q5: true },
-    { q1: true, q2: true, q3: false, q4: true, q5: true },
-    { q1: true, q2: false, q3: false, q4: false, q5: true },
+    { q1: true, q2: false, q3: true, q4: true, q5: false, q6: true, q7: false },
+    { q1: false, q2: true, q3: false, q4: true, q5: true, q6: false, q7: true },
+    { q1: true, q2: true, q3: true, q4: false, q5: true, q6: true, q7: true },
   ];
 
   function setTargetPattern(index) {
@@ -1156,11 +1155,12 @@
     const target = state.board.targetPattern;
     if (target) {
       const keys = Object.keys(target);
-      const startX = viewport.width - 250;
+      const boxW = Math.max(234, 24 + keys.length * 42);
+      const startX = viewport.width - boxW - 16;
       ctx.fillStyle = "rgba(15, 23, 42, 0.72)";
-      ctx.fillRect(startX, 16, 234, 52);
+      ctx.fillRect(startX, 16, boxW, 52);
       ctx.strokeStyle = "rgba(52, 211, 153, 0.35)";
-      ctx.strokeRect(startX, 16, 234, 52);
+      ctx.strokeRect(startX, 16, boxW, 52);
 
       ctx.fillStyle = "#e2e8f0";
       ctx.font = "600 11px 'Segoe UI', sans-serif";
