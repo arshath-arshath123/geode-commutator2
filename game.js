@@ -24,7 +24,12 @@
     ctx.setTransform(viewport.dpr, 0, 0, viewport.dpr, 0, 0);
   }
 
-  window.addEventListener("resize", initCanvasDimensions);
+  window.addEventListener("resize", () => {
+    initCanvasDimensions();
+    if (typeof buildGeodeHollowEnvironment === "function") {
+      buildGeodeHollowEnvironment();
+    }
+  });
   initCanvasDimensions();
 
   // --- Game State Machine ---
