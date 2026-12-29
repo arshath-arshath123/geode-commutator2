@@ -156,6 +156,7 @@
 
     state.board.nodes = nodes;
     state.board.pathways = pathways;
+    updateCircuitState();
     state.board.rotors = [
       {
         x: cx - bw * 0.24,
@@ -330,6 +331,10 @@
       } else if (state.current === GAME_STATES.PLAYING && key === " ") {
         triggerCommutatorPulse();
       }
+    } else if (key === "f") {
+      if (state.current === GAME_STATES.PLAYING) {
+        flipNearestNode();
+      }
     } else if (key === "p" || key === "escape") {
       if (state.current === GAME_STATES.PLAYING) {
         state.current = GAME_STATES.PAUSED;
@@ -352,19 +357,107 @@
     input.mouse.y = e.clientY - rect.top;
   });
 
-  canvas.addEventListener("mousedown", () => {
+  canvas.addEventListener("mousedown", (e) => {
     input.mouse.down = true;
+    const rect = canvas.getBoundingClientRect();
+    const mx = e.clientX - rect.left;
+    const my = e.clientY - rect.top;
+
     if (state.current === GAME_STATES.MENU) {
       resetSimulation();
       state.current = GAME_STATES.PLAYING;
     } else if (state.current === GAME_STATES.PLAYING) {
-      triggerCommutatorPulse();
+      const clickedNode = findNodeAt(mx, my, 24);
+      if (clickedNode) {
+        flipNode(clickedNode);
+      } else {
+        triggerCommutatorPulse();
+      }
     }
   });
 
   window.addEventListener("mouseup", () => {
     input.mouse.down = false;
   });
+
+  function findNodeAt(x, y, hitRadius = 24) {
+    for (const n of state.board.nodes) {
+      if (n.type === "node" && Math.hypot(x - n.x, y - n.y) <= hitRadius) {
+        return n;
+      }
+    }
+    return null;
+  }
+
+  function flipNearestNode() {
+    const p = state.player;
+    let best = null;
+    let bestDist = p.radius + 36;
+    for (const n of state.board.nodes) {
+      if (n.type !== "node") continue;
+      const d = Math.hypot(p.x - n.x, p.y - n.y);
+      if (d < bestDist) {
+        bestDist = d;
+        best = n;
+      }
+    }
+    if (best) {
+      flipNode(best);
+    }
+  }
+
+  function flipNode(n) {
+    if (!n || n.type !== "node" || n.cooldown > 0) return false;
+    n.cooldown = 0.25;
+    n.active = !n.active;
+    n.polarity = state.polarity;
+    state.fluxScore += n.active ? 20 : 5;
+    spawnElectricalArc(
+      state.player.x,
+      state.player.y,
+      n.x,
+      n.y,
+      n.active ? (state.polarity > 0 ? "#c084fc" : "#38bdf8") : "#64748b",
+      0.18
+    );
+    updateCircuitState();
+    return true;
+  }
+
+  function updateCircuitState() {
+    const b = state.board;
+    if (!b.nodes.length) return;
+    const nodeMap = new Map(b.nodes.map((n) => [n.id, n]));
+
+    // BFS from active inputs through active quartz nodes to determine powered outputs
+    const powered = new Set();
+    const queue = [];
+    for (const n of b.nodes) {
+      if (n.type === "input" && n.active) {
+        powered.add(n.id);
+        queue.push(n.id);
+      }
+    }
+
+    while (queue.length > 0) {
+      const curr = queue.shift();
+      for (const path of b.pathways) {
+        if (path.from === curr) {
+          const nextNode = nodeMap.get(path.to);
+          if (nextNode && (nextNode.type === "output" || nextNode.active) && !powered.has(nextNode.id)) {
+            powered.add(nextNode.id);
+            queue.push(nextNode.id);
+          }
+        }
+      }
+    }
+
+    for (const n of b.nodes) {
+      if (n.type === "output") {
+        n.active = powered.has(n.id);
+      }
+    }
+  }
 
   function resolveCirclePushback(p, ox, oy, obstacleRadius, bounce = 0.35) {
     const dx = p.x - ox;
@@ -437,18 +530,7 @@
       const dist = Math.hypot(p.x - n.x, p.y - n.y);
       if (dist < p.radius + nodeRadius) {
         if (n.type === "node" && n.cooldown <= 0) {
-          n.cooldown = 0.45;
-          n.active = !n.active;
-          n.polarity = state.polarity;
-          state.fluxScore += n.active ? 15 : 5;
-          spawnElectricalArc(
-            p.x,
-            p.y,
-            n.x,
-            n.y,
-            n.active ? (state.polarity > 0 ? "#c084fc" : "#38bdf8") : "#64748b",
-            0.18
-          );
+          flipNode(n);
         } else if (n.type !== "node") {
           // Prevent invalid interaction with fixed input/output terminals
           resolveCirclePushback(p, n.x, n.y, nodeRadius, 0.25);
@@ -825,7 +907,7 @@
     // Controls hint
     ctx.fillStyle = "rgba(148, 163, 184, 0.7)";
     ctx.font = "12px 'Segoe UI', sans-serif";
-    ctx.fillText("WASD/Arrows: Move  |  Space/Click: Commute Polarity  |  P: Pause  |  R: Reset", 16, viewport.height - 16);
+    ctx.fillText("WASD/Arrows: Move  |  F/Click Node: Flip Contact  |  Space: Pulse  |  P: Pause  |  R: Reset", 16, viewport.height - 16);
   }
 
   function drawOverlay(title, subtitle) {
