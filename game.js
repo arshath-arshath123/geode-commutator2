@@ -130,15 +130,15 @@
     const botY = cy + bh * 0.28;
 
     const nodes = [
-      { id: "in1", label: "IN-1", type: "input", x: leftX, y: topY, polarity: 1, active: true, cooldown: 0 },
-      { id: "in2", label: "IN-2", type: "input", x: leftX, y: botY, polarity: -1, active: true, cooldown: 0 },
-      { id: "q1", label: "Q1", type: "node", x: midLeftX, y: topY, polarity: 1, active: true, cooldown: 0 },
-      { id: "q2", label: "Q2", type: "node", x: midLeftX, y: botY, polarity: -1, active: true, cooldown: 0 },
-      { id: "q3", label: "Q3", type: "node", x: cx, y: cy, polarity: 1, active: true, cooldown: 0 },
-      { id: "q4", label: "Q4", type: "node", x: midRightX, y: topY, polarity: 1, active: true, cooldown: 0 },
-      { id: "q5", label: "Q5", type: "node", x: midRightX, y: botY, polarity: -1, active: true, cooldown: 0 },
-      { id: "out1", label: "OUT-1", type: "output", x: rightX, y: topY, polarity: 1, active: true, cooldown: 0 },
-      { id: "out2", label: "OUT-2", type: "output", x: rightX, y: botY, polarity: -1, active: true, cooldown: 0 },
+      { id: "in1", label: "IN-1", type: "input", x: leftX, y: topY, polarity: 1, active: true, cooldown: 0, glowPhase: 0 },
+      { id: "in2", label: "IN-2", type: "input", x: leftX, y: botY, polarity: -1, active: true, cooldown: 0, glowPhase: 1 },
+      { id: "q1", label: "Q1", type: "node", x: midLeftX, y: topY, polarity: 1, active: true, cooldown: 0, glowPhase: 0.5 },
+      { id: "q2", label: "Q2", type: "node", x: midLeftX, y: botY, polarity: -1, active: false, cooldown: 0, glowPhase: 1.5 },
+      { id: "q3", label: "Q3", type: "node", x: cx, y: cy, polarity: 1, active: false, cooldown: 0, glowPhase: 2.0 },
+      { id: "q4", label: "Q4", type: "node", x: midRightX, y: topY, polarity: 1, active: true, cooldown: 0, glowPhase: 2.5 },
+      { id: "q5", label: "Q5", type: "node", x: midRightX, y: botY, polarity: -1, active: false, cooldown: 0, glowPhase: 3.0 },
+      { id: "out1", label: "OUT-1", type: "output", x: rightX, y: topY, polarity: 1, active: true, cooldown: 0, glowPhase: 0.8 },
+      { id: "out2", label: "OUT-2", type: "output", x: rightX, y: botY, polarity: -1, active: true, cooldown: 0, glowPhase: 1.8 },
     ];
 
     const pathways = [
@@ -429,6 +429,7 @@
 
     // 4. Commutator board node contact detection (valid quartz nodes only)
     for (const n of state.board.nodes) {
+      n.glowPhase += dt * 4;
       if (n.cooldown > 0) {
         n.cooldown = Math.max(0, n.cooldown - dt);
       }
@@ -436,11 +437,18 @@
       const dist = Math.hypot(p.x - n.x, p.y - n.y);
       if (dist < p.radius + nodeRadius) {
         if (n.type === "node" && n.cooldown <= 0) {
-          n.cooldown = 0.4;
+          n.cooldown = 0.45;
+          n.active = !n.active;
           n.polarity = state.polarity;
-          n.active = true;
-          state.fluxScore += 10;
-          spawnElectricalArc(p.x, p.y, n.x, n.y, state.polarity > 0 ? "#c084fc" : "#38bdf8", 0.16);
+          state.fluxScore += n.active ? 15 : 5;
+          spawnElectricalArc(
+            p.x,
+            p.y,
+            n.x,
+            n.y,
+            n.active ? (state.polarity > 0 ? "#c084fc" : "#38bdf8") : "#64748b",
+            0.18
+          );
         } else if (n.type !== "node") {
           // Prevent invalid interaction with fixed input/output terminals
           resolveCirclePushback(p, n.x, n.y, nodeRadius, 0.25);
@@ -951,16 +959,18 @@
       ctx.lineWidth = 5;
       ctx.stroke();
 
-      // Animated current flow dashes (from -> to)
-      ctx.beginPath();
-      ctx.moveTo(a.x, a.y);
-      ctx.lineTo(c.x, c.y);
-      ctx.strokeStyle = traceColor;
-      ctx.lineWidth = 2;
-      ctx.setLineDash([8, 16]);
-      ctx.lineDashOffset = -b.flowOffset;
-      ctx.stroke();
-      ctx.setLineDash([]);
+      // Animated current flow dashes (from -> to) only when pathway is ON
+      if (isActive) {
+        ctx.beginPath();
+        ctx.moveTo(a.x, a.y);
+        ctx.lineTo(c.x, c.y);
+        ctx.strokeStyle = traceColor;
+        ctx.lineWidth = 2;
+        ctx.setLineDash([8, 16]);
+        ctx.lineDashOffset = -b.flowOffset;
+        ctx.stroke();
+        ctx.setLineDash([]);
+      }
 
       // Directional arrowhead at midpoint
       const mx = (a.x + c.x) / 2;
@@ -981,13 +991,15 @@
 
     // Quartz-facet contact nodes, input contacts, and output contacts
     for (const n of b.nodes) {
-      const color = n.type === "input" ? "#38bdf8" : n.type === "output" ? "#fbbf24" : "#c084fc";
+      const onColor = n.type === "input" ? "#38bdf8" : n.type === "output" ? "#fbbf24" : n.polarity > 0 ? "#c084fc" : "#38bdf8";
+      const color = n.active ? onColor : "#475569";
       const r = n.type === "node" ? 13 : 11;
+      const glowPulse = 0.65 + 0.35 * Math.sin(n.glowPhase || 0);
 
       ctx.save();
       ctx.translate(n.x, n.y);
       ctx.shadowColor = color;
-      ctx.shadowBlur = n.active ? 10 : 0;
+      ctx.shadowBlur = n.active ? 14 * glowPulse : 0;
 
       // Faceted quartz/contact shape
       ctx.beginPath();
@@ -1004,18 +1016,25 @@
         ctx.arc(0, 0, r, 0, Math.PI * 2);
       }
 
-      ctx.fillStyle = "#0f172a";
+      ctx.fillStyle = n.active ? "#1e1b4b" : "#0f172a";
       ctx.fill();
-      ctx.lineWidth = 2;
+      ctx.lineWidth = n.active ? 2.5 : 1.5;
       ctx.strokeStyle = color;
       ctx.stroke();
 
-      // Label
+      // Inner ON/OFF indicator dot
+      ctx.beginPath();
+      ctx.arc(0, 0, n.active ? 4 : 2.5, 0, Math.PI * 2);
+      ctx.fillStyle = n.active ? onColor : "#334155";
+      ctx.fill();
+
+      // Label + ON/OFF state tag for quartz nodes
       ctx.shadowBlur = 0;
-      ctx.fillStyle = "#e2e8f0";
+      ctx.fillStyle = n.active ? "#f8fafc" : "#64748b";
       ctx.font = "600 10px 'Segoe UI', sans-serif";
       ctx.textAlign = "center";
-      ctx.fillText(n.label, 0, r + 13);
+      const tag = n.type === "node" ? `${n.label} [${n.active ? "ON" : "OFF"}]` : n.label;
+      ctx.fillText(tag, 0, r + 13);
       ctx.restore();
     }
 
