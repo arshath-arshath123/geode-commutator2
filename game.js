@@ -32,12 +32,15 @@
     MENU: "MENU",
     PLAYING: "PLAYING",
     PAUSED: "PAUSED",
+    WON: "WON",
+    LOST: "LOST",
   });
 
   // --- Custom Simulation State Variables ---
   const state = {
     current: GAME_STATES.MENU,
     level: 1,
+    lossReason: "",
     elapsedTime: 0,
     tickCount: 0,
     resonance: 100,       // Core resonance (%)
@@ -83,6 +86,8 @@
       matchesCompleted: 0,
       movesRemaining: 8,
       maxMoves: 8,
+      cycleHoldTime: 0,
+      requiredCycleTime: 3.0,
     },
   };
 
@@ -245,6 +250,8 @@
     state.board.patternIndex = 0;
     state.board.matchesCompleted = 0;
     state.board.movesRemaining = state.board.maxMoves;
+    state.board.cycleHoldTime = 0;
+    state.lossReason = "";
     setTargetPattern(0);
     updateCircuitState();
   }
@@ -421,6 +428,24 @@
     if (state.current === GAME_STATES.MENU) {
       resetSimulation();
       state.current = GAME_STATES.PLAYING;
+    } else if (state.current === GAME_STATES.WON || state.current === GAME_STATES.LOST) {
+      const btnY = viewport.height / 2 + 54;
+      const retryRect = { x: viewport.width / 2 - 145, y: btnY, w: 130, h: 40 };
+      const nextRect = { x: viewport.width / 2 + 15, y: btnY, w: 130, h: 40 };
+      if (mx >= retryRect.x && mx <= retryRect.x + retryRect.w && my >= retryRect.y && my <= retryRect.y + retryRect.h) {
+        resetSimulation();
+        state.current = GAME_STATES.PLAYING;
+      } else if (
+        state.current === GAME_STATES.WON &&
+        mx >= nextRect.x &&
+        mx <= nextRect.x + nextRect.w &&
+        my >= nextRect.y &&
+        my <= nextRect.y + nextRect.h
+      ) {
+        state.level = 2;
+        resetSimulation();
+        state.current = GAME_STATES.PLAYING;
+      }
     } else if (state.current === GAME_STATES.PLAYING) {
       const clickedNode = findNodeAt(mx, my, 24);
       if (clickedNode) {
@@ -767,13 +792,36 @@
       updateCircuitState();
     }
 
-    // Update resonance based on active output current flow
+    // Update resonance & rotor cycle hold time based on active output current flow
+    const totalOutputs = b.nodes.filter((n) => n.type === "output").length;
     const activeOutputs = b.nodes.filter((n) => n.type === "output" && n.active).length;
     if (activeOutputs > 0) {
       state.resonance = Math.min(100, state.resonance + activeOutputs * 2.5 * dt);
       state.fluxScore += activeOutputs * 8 * dt;
     } else {
       state.resonance = Math.max(0, state.resonance - 4 * dt);
+    }
+
+    if (activeOutputs === totalOutputs && totalOutputs > 0) {
+      b.cycleHoldTime = Math.min(b.requiredCycleTime, b.cycleHoldTime + dt);
+    } else {
+      b.cycleHoldTime = Math.max(0, b.cycleHoldTime - dt * 0.5);
+    }
+
+    // Level win / lose condition checks
+    if (b.matchesCompleted >= 1 && b.cycleHoldTime >= b.requiredCycleTime) {
+      state.current = GAME_STATES.WON;
+      return;
+    }
+    if (state.resonance <= 0) {
+      state.lossReason = "Current flow objective failed (Resonance depleted)";
+      state.current = GAME_STATES.LOST;
+      return;
+    }
+    if (b.movesRemaining <= 0 && b.matchesCompleted < 1) {
+      state.lossReason = "Move budget exhausted (0 moves remaining)";
+      state.current = GAME_STATES.LOST;
+      return;
     }
 
     // Direct current (DC) particle simulation along connected pathways
@@ -1353,6 +1401,41 @@
     ctx.restore();
   }
 
+  function drawEndOverlay(title, subtitle, isWin) {
+    drawOverlay(title, subtitle);
+    const btnY = viewport.height / 2 + 54;
+    const retryX = isWin ? viewport.width / 2 - 145 : viewport.width / 2 - 65;
+
+    // Retry button
+    ctx.fillStyle = "#1e293b";
+    ctx.strokeStyle = "#38bdf8";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.roundRect(retryX, btnY, 130, 40, 8);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = "#f8fafc";
+    ctx.font = "600 14px 'Segoe UI', sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillText("Retry (R)", retryX + 65, btnY + 25);
+
+    // Level 2 button on win
+    if (isWin) {
+      const nextX = viewport.width / 2 + 15;
+      ctx.fillStyle = "#064e3b";
+      ctx.strokeStyle = "#34d399";
+      ctx.beginPath();
+      ctx.roundRect(nextX, btnY, 130, 40, 8);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = "#ecfdf5";
+      ctx.fillText("Level 2", nextX + 65, btnY + 25);
+    }
+    ctx.textAlign = "left";
+  }
+
   function render() {
     drawBackground();
     drawCaveWallsAndCrystals();
@@ -1368,6 +1451,10 @@
       drawOverlay("GEODE COMMUTATOR", "Press SPACE, ENTER, or Click to initialize simulation");
     } else if (state.current === GAME_STATES.PAUSED) {
       drawOverlay("SIMULATION PAUSED", "Press P or ESC to resume");
+    } else if (state.current === GAME_STATES.WON) {
+      drawEndOverlay(`LEVEL ${state.level} COMPLETE`, `Flux: ${Math.floor(state.fluxScore)}  |  Cycle Synchronized!`, true);
+    } else if (state.current === GAME_STATES.LOST) {
+      drawEndOverlay("SIMULATION FAILED", state.lossReason || "Try again!", false);
     }
   }
 
