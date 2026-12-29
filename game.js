@@ -194,31 +194,48 @@
         { from: "q2", to: "q3" },
         { from: "q1", to: "q4" },
         { from: "q2", to: "q5" },
+        { from: "q1", to: "q5" },
+        { from: "q2", to: "q4" },
         { from: "q3", to: "q4" },
         { from: "q3", to: "q5" },
         { from: "q4", to: "out1" },
         { from: "q5", to: "out2" },
+        { from: "q3", to: "out1" },
+        { from: "q3", to: "out2" },
       ];
       rotors = [
         {
-          x: cx - bw * 0.24,
-          y: cy,
-          radius: 34,
+          x: cx - bw * 0.28,
+          y: cy - bh * 0.14,
+          radius: 32,
           angle: 0,
-          speed: 1.5,
+          speed: 1.9,
           direction: 1,
           teeth: 8,
           style: "gear",
           pulsePhase: 0,
-          linkedNodes: ["q1", "q2"],
+          linkedNodes: ["q1"],
+          inSync: true,
+        },
+        {
+          x: cx - bw * 0.28,
+          y: cy + bh * 0.14,
+          radius: 32,
+          angle: 1.1,
+          speed: 2.4,
+          direction: -1,
+          teeth: 8,
+          style: "turbine",
+          pulsePhase: 0.7,
+          linkedNodes: ["q2"],
           inSync: true,
         },
         {
           x: cx,
           y: cy,
-          radius: 46,
+          radius: 44,
           angle: 0.4,
-          speed: 2.2,
+          speed: 2.6,
           direction: -1,
           teeth: 10,
           style: "commutator",
@@ -227,11 +244,11 @@
           inSync: true,
         },
         {
-          x: cx + bw * 0.24,
+          x: cx + bw * 0.28,
           y: cy,
-          radius: 34,
+          radius: 36,
           angle: 0.9,
-          speed: 2.9,
+          speed: 3.1,
           direction: 1,
           teeth: 6,
           style: "turbine",
@@ -276,16 +293,16 @@
     }
     state.environment.wallPoints = wallPoints;
 
-    // Purple and blue crystal formations along the cave walls
+    // Purple and blue crystal formations along the cave walls (more complex in Level 2+)
     const clusters = [];
-    const clusterCount = 14;
+    const clusterCount = state.level >= 2 ? 22 : 14;
     for (let i = 0; i < clusterCount; i++) {
       const idx = Math.floor((i / clusterCount) * wallPoints.length);
       const anchor = wallPoints[idx];
       const inwardAngle = Math.atan2(h / 2 - anchor.y, w / 2 - anchor.x);
       const isPurple = i % 2 === 0;
       const shards = [];
-      const shardCount = 3 + (i % 3);
+      const shardCount = (state.level >= 2 ? 4 : 3) + (i % 3);
       for (let s = 0; s < shardCount; s++) {
         shards.push({
           angleOffset: (s - (shardCount - 1) / 2) * 0.28 + (Math.random() - 0.5) * 0.1,
