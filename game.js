@@ -130,15 +130,15 @@
     const botY = cy + bh * 0.28;
 
     const nodes = [
-      { id: "in1", label: "IN-1", type: "input", x: leftX, y: topY, polarity: 1, active: true },
-      { id: "in2", label: "IN-2", type: "input", x: leftX, y: botY, polarity: -1, active: true },
-      { id: "q1", label: "Q1", type: "node", x: midLeftX, y: topY, polarity: 1, active: true },
-      { id: "q2", label: "Q2", type: "node", x: midLeftX, y: botY, polarity: -1, active: true },
-      { id: "q3", label: "Q3", type: "node", x: cx, y: cy, polarity: 1, active: true },
-      { id: "q4", label: "Q4", type: "node", x: midRightX, y: topY, polarity: 1, active: true },
-      { id: "q5", label: "Q5", type: "node", x: midRightX, y: botY, polarity: -1, active: true },
-      { id: "out1", label: "OUT-1", type: "output", x: rightX, y: topY, polarity: 1, active: true },
-      { id: "out2", label: "OUT-2", type: "output", x: rightX, y: botY, polarity: -1, active: true },
+      { id: "in1", label: "IN-1", type: "input", x: leftX, y: topY, polarity: 1, active: true, cooldown: 0 },
+      { id: "in2", label: "IN-2", type: "input", x: leftX, y: botY, polarity: -1, active: true, cooldown: 0 },
+      { id: "q1", label: "Q1", type: "node", x: midLeftX, y: topY, polarity: 1, active: true, cooldown: 0 },
+      { id: "q2", label: "Q2", type: "node", x: midLeftX, y: botY, polarity: -1, active: true, cooldown: 0 },
+      { id: "q3", label: "Q3", type: "node", x: cx, y: cy, polarity: 1, active: true, cooldown: 0 },
+      { id: "q4", label: "Q4", type: "node", x: midRightX, y: topY, polarity: 1, active: true, cooldown: 0 },
+      { id: "q5", label: "Q5", type: "node", x: midRightX, y: botY, polarity: -1, active: true, cooldown: 0 },
+      { id: "out1", label: "OUT-1", type: "output", x: rightX, y: topY, polarity: 1, active: true, cooldown: 0 },
+      { id: "out2", label: "OUT-2", type: "output", x: rightX, y: botY, polarity: -1, active: true, cooldown: 0 },
     ];
 
     const pathways = [
@@ -366,6 +366,89 @@
     input.mouse.down = false;
   });
 
+  function resolveCirclePushback(p, ox, oy, obstacleRadius, bounce = 0.35) {
+    const dx = p.x - ox;
+    const dy = p.y - oy;
+    const dist = Math.hypot(dx, dy);
+    const minDist = p.radius + obstacleRadius;
+
+    if (dist > 0 && dist < minDist) {
+      const nx = dx / dist;
+      const ny = dy / dist;
+      const overlap = minDist - dist;
+      p.x += nx * overlap;
+      p.y += ny * overlap;
+
+      const vn = p.vx * nx + p.vy * ny;
+      if (vn < 0) {
+        p.vx -= (1 + bounce) * vn * nx;
+        p.vy -= (1 + bounce) * vn * ny;
+      }
+      return true;
+    }
+    return false;
+  }
+
+  function resolveCollisions(dt) {
+    const p = state.player;
+
+    // 1. Environmental cave wall boundary (elliptical hollow)
+    const cx = viewport.width / 2;
+    const cy = viewport.height / 2;
+    const maxRx = viewport.width * 0.44 - p.radius;
+    const maxRy = viewport.height * 0.42 - p.radius;
+    const ex = (p.x - cx) / maxRx;
+    const ey = (p.y - cy) / maxRy;
+    const eDist = Math.hypot(ex, ey);
+    if (eDist > 1) {
+      p.x = cx + (ex / eDist) * maxRx;
+      p.y = cy + (ey / eDist) * maxRy;
+      p.vx *= 0.6;
+      p.vy *= 0.6;
+    }
+
+    // 2. Environmental geode crystal obstacles (solid inner core)
+    for (const g of state.geodes) {
+      resolveCirclePushback(p, g.x, g.y, g.radius, 0.3);
+    }
+
+    // 3. Spinning rotor obstacles inside the commutator board
+    for (const rotor of state.board.rotors) {
+      if (resolveCirclePushback(p, rotor.x, rotor.y, rotor.radius * 0.65, 0.5)) {
+        state.particles.push({
+          x: p.x,
+          y: p.y,
+          vx: (Math.random() - 0.5) * 140,
+          vy: (Math.random() - 0.5) * 140,
+          life: 0.25,
+          maxLife: 0.25,
+          color: "#f87171",
+        });
+      }
+    }
+
+    // 4. Commutator board node contact detection (valid quartz nodes only)
+    for (const n of state.board.nodes) {
+      if (n.cooldown > 0) {
+        n.cooldown = Math.max(0, n.cooldown - dt);
+      }
+      const nodeRadius = n.type === "node" ? 13 : 11;
+      const dist = Math.hypot(p.x - n.x, p.y - n.y);
+      if (dist < p.radius + nodeRadius) {
+        if (n.type === "node" && n.cooldown <= 0) {
+          n.cooldown = 0.4;
+          n.polarity = state.polarity;
+          n.active = true;
+          state.fluxScore += 10;
+          spawnElectricalArc(p.x, p.y, n.x, n.y, state.polarity > 0 ? "#c084fc" : "#38bdf8", 0.16);
+        } else if (n.type !== "node") {
+          // Prevent invalid interaction with fixed input/output terminals
+          resolveCirclePushback(p, n.x, n.y, nodeRadius, 0.25);
+        }
+      }
+    }
+  }
+
   // --- Update Loop ---
   function update(dt) {
     if (state.current !== GAME_STATES.PLAYING) return;
@@ -399,10 +482,7 @@
     p.x += p.vx * dt;
     p.y += p.vy * dt;
 
-    // Keep player inside canvas bounds
-    const pad = p.radius + 8;
-    p.x = Math.max(pad, Math.min(viewport.width - pad, p.x));
-    p.y = Math.max(pad, Math.min(viewport.height - pad, p.y));
+    resolveCollisions(dt);
 
     p.angle += p.angularSpeed * dt;
     if (p.pulseTimer > 0) {
