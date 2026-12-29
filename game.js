@@ -57,6 +57,14 @@
     },
     geodes: [],
     particles: [],
+    arcs: [],
+    arcTimer: 0,
+    environment: {
+      wallPoints: [],
+      crystalClusters: [],
+      ambientSpores: [],
+      poolY: 0,
+    },
   };
 
   // --- Input & Player Controls ---
@@ -86,6 +94,97 @@
 
     state.geodes = spawnInitialGeodes(6);
     state.particles = [];
+    state.arcs = [];
+    state.arcTimer = 0;
+    buildGeodeHollowEnvironment();
+  }
+
+  function buildGeodeHollowEnvironment() {
+    const w = viewport.width;
+    const h = viewport.height;
+    state.environment.poolY = h * 0.72;
+
+    // Rocky cave wall perimeter (organic jagged ring around viewport edges)
+    const wallPoints = [];
+    const steps = 44;
+    for (let i = 0; i < steps; i++) {
+      const t = (Math.PI * 2 * i) / steps;
+      const rx = w * 0.48;
+      const ry = h * 0.46;
+      const jitter = 18 + Math.sin(i * 3.7) * 14 + Math.cos(i * 2.3) * 10;
+      wallPoints.push({
+        x: w / 2 + Math.cos(t) * (rx - jitter),
+        y: h / 2 + Math.sin(t) * (ry - jitter * 0.8),
+      });
+    }
+    state.environment.wallPoints = wallPoints;
+
+    // Purple and blue crystal formations along the cave walls
+    const clusters = [];
+    const clusterCount = 14;
+    for (let i = 0; i < clusterCount; i++) {
+      const idx = Math.floor((i / clusterCount) * wallPoints.length);
+      const anchor = wallPoints[idx];
+      const inwardAngle = Math.atan2(h / 2 - anchor.y, w / 2 - anchor.x);
+      const isPurple = i % 2 === 0;
+      const shards = [];
+      const shardCount = 3 + (i % 3);
+      for (let s = 0; s < shardCount; s++) {
+        shards.push({
+          angleOffset: (s - (shardCount - 1) / 2) * 0.28 + (Math.random() - 0.5) * 0.1,
+          length: 28 + Math.random() * 44,
+          width: 8 + Math.random() * 8,
+          phase: Math.random() * Math.PI * 2,
+        });
+      }
+      clusters.push({
+        x: anchor.x,
+        y: anchor.y,
+        angle: inwardAngle,
+        palette: isPurple
+          ? { base: "#581c87", mid: "#9333ea", tip: "#e9d5ff", glow: "rgba(168, 85, 247, 0.35)" }
+          : { base: "#1e3a8a", mid: "#2563eb", tip: "#bae6fd", glow: "rgba(56, 189, 248, 0.35)" },
+        shards,
+      });
+    }
+    state.environment.crystalClusters = clusters;
+
+    // Ambient luminescent spores
+    const spores = [];
+    for (let i = 0; i < 36; i++) {
+      spores.push({
+        x: Math.random() * w,
+        y: Math.random() * h,
+        r: 1 + Math.random() * 2,
+        vy: -8 - Math.random() * 14,
+        vx: (Math.random() - 0.5) * 10,
+        phase: Math.random() * Math.PI * 2,
+        color: i % 2 === 0 ? "#c084fc" : "#38bdf8",
+      });
+    }
+    state.environment.ambientSpores = spores;
+  }
+
+  function spawnElectricalArc(x1, y1, x2, y2, color, life = 0.18) {
+    const segments = 7;
+    const points = [{ x: x1, y: y1 }];
+    const dx = x2 - x1;
+    const dy = y2 - y1;
+    const len = Math.hypot(dx, dy) || 1;
+    const nx = -dy / len;
+    const ny = dx / len;
+
+    for (let i = 1; i < segments; i++) {
+      const t = i / segments;
+      const offset = (Math.random() - 0.5) * Math.min(34, len * 0.18);
+      points.push({
+        x: x1 + dx * t + nx * offset,
+        y: y1 + dy * t + ny * offset,
+      });
+    }
+    points.push({ x: x2, y: y2 });
+
+    state.arcs.push({ points, color, life, maxLife: life });
   }
 
   function spawnInitialGeodes(count) {
@@ -216,7 +315,8 @@
       p.pulseTimer = Math.max(0, p.pulseTimer - dt);
     }
 
-    // Update geode nodes
+    // Update geode nodes & electrical arcs
+    state.arcTimer -= dt;
     for (const g of state.geodes) {
       g.rotation += 0.4 * g.polarity * dt;
       const dist = Math.hypot(p.x - g.x, p.y - g.y);
@@ -224,10 +324,37 @@
         if (g.polarity === state.polarity) {
           g.charge = Math.min(1, g.charge + 0.35 * dt);
           state.fluxScore += 25 * dt;
+          if (Math.random() < 6 * dt) {
+            spawnElectricalArc(p.x, p.y, g.x, g.y, state.polarity > 0 ? "#d8b4fe" : "#7dd3fc", 0.14);
+          }
         } else {
           g.charge = Math.max(0.1, g.charge - 0.25 * dt);
         }
       }
+    }
+
+    // Ambient electrical discharges between crystal clusters
+    if (state.arcTimer <= 0 && state.environment.crystalClusters.length > 1) {
+      state.arcTimer = 0.45 + Math.random() * 0.7;
+      const clusters = state.environment.crystalClusters;
+      const c1 = clusters[Math.floor(Math.random() * clusters.length)];
+      const c2 = clusters[(clusters.indexOf(c1) + 1) % clusters.length];
+      spawnElectricalArc(c1.x, c1.y, c2.x, c2.y, Math.random() > 0.5 ? "#a855f7" : "#38bdf8", 0.22);
+    }
+
+    for (let i = state.arcs.length - 1; i >= 0; i--) {
+      state.arcs[i].life -= dt;
+      if (state.arcs[i].life <= 0) state.arcs.splice(i, 1);
+    }
+
+    // Update ambient spores
+    for (const sp of state.environment.ambientSpores) {
+      sp.x += sp.vx * dt;
+      sp.y += sp.vy * dt;
+      sp.phase += 2 * dt;
+      if (sp.y < 0) sp.y = viewport.height;
+      if (sp.x < 0) sp.x = viewport.width;
+      if (sp.x > viewport.width) sp.x = 0;
     }
 
     // Update particles
@@ -246,12 +373,24 @@
 
   // --- Rendering System ---
   function drawBackground() {
-    ctx.fillStyle = "#090b12";
+    // Deep cavern radial gradient
+    const bgGrad = ctx.createRadialGradient(
+      viewport.width / 2,
+      viewport.height / 2,
+      40,
+      viewport.width / 2,
+      viewport.height / 2,
+      Math.max(viewport.width, viewport.height) * 0.75
+    );
+    bgGrad.addColorStop(0, "#13172b");
+    bgGrad.addColorStop(0.6, "#0b0e1a");
+    bgGrad.addColorStop(1, "#05060b");
+    ctx.fillStyle = bgGrad;
     ctx.fillRect(0, 0, viewport.width, viewport.height);
 
     // Subtle subterranean grid
     const gridSize = 48;
-    ctx.strokeStyle = "rgba(148, 163, 184, 0.06)";
+    ctx.strokeStyle = "rgba(148, 163, 184, 0.05)";
     ctx.lineWidth = 1;
     ctx.beginPath();
     for (let x = 0; x < viewport.width; x += gridSize) {
@@ -263,6 +402,127 @@
       ctx.lineTo(viewport.width, y);
     }
     ctx.stroke();
+
+    // Reflective mineral pool surface in lower hollow
+    const poolY = state.environment.poolY;
+    const poolGrad = ctx.createLinearGradient(0, poolY, 0, viewport.height);
+    poolGrad.addColorStop(0, "rgba(30, 41, 82, 0.38)");
+    poolGrad.addColorStop(0.5, "rgba(15, 23, 42, 0.65)");
+    poolGrad.addColorStop(1, "rgba(9, 11, 18, 0.9)");
+    ctx.fillStyle = poolGrad;
+    ctx.fillRect(0, poolY, viewport.width, viewport.height - poolY);
+
+    // Animated shimmer lines on reflective surface
+    ctx.strokeStyle = "rgba(125, 211, 252, 0.14)";
+    ctx.lineWidth = 1;
+    for (let i = 0; i < 6; i++) {
+      const y = poolY + 12 + i * 22;
+      if (y > viewport.height) break;
+      const wave = Math.sin(state.elapsedTime * 1.4 + i) * 24;
+      ctx.beginPath();
+      ctx.moveTo(viewport.width * 0.15 + wave, y);
+      ctx.lineTo(viewport.width * 0.85 - wave, y);
+      ctx.stroke();
+    }
+  }
+
+  function drawCaveWallsAndCrystals() {
+    const pts = state.environment.wallPoints;
+    if (pts.length > 2) {
+      // Outer rocky cave wall mask
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(0, 0, viewport.width, viewport.height);
+      ctx.moveTo(pts[0].x, pts[0].y);
+      for (let i = 1; i < pts.length; i++) {
+        ctx.lineTo(pts[i].x, pts[i].y);
+      }
+      ctx.closePath();
+      ctx.fillStyle = "#0b0d14";
+      ctx.fill("evenodd");
+
+      // Rocky rim highlight
+      ctx.beginPath();
+      ctx.moveTo(pts[0].x, pts[0].y);
+      for (let i = 1; i < pts.length; i++) {
+        ctx.lineTo(pts[i].x, pts[i].y);
+      }
+      ctx.closePath();
+      ctx.strokeStyle = "rgba(100, 116, 139, 0.35)";
+      ctx.lineWidth = 3;
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // Purple and blue glowing quartz crystal formations
+    for (const cluster of state.environment.crystalClusters) {
+      for (const shard of cluster.shards) {
+        const pulse = 0.75 + 0.25 * Math.sin(state.elapsedTime * 2 + shard.phase);
+        ctx.save();
+        ctx.translate(cluster.x, cluster.y);
+        ctx.rotate(cluster.angle + shard.angleOffset);
+
+        ctx.shadowColor = cluster.palette.glow;
+        ctx.shadowBlur = 14 * pulse;
+
+        const grad = ctx.createLinearGradient(0, 0, shard.length, 0);
+        grad.addColorStop(0, cluster.palette.base);
+        grad.addColorStop(0.6, cluster.palette.mid);
+        grad.addColorStop(1, cluster.palette.tip);
+
+        ctx.beginPath();
+        ctx.moveTo(0, -shard.width / 2);
+        ctx.lineTo(shard.length * 0.75, -shard.width * 0.35);
+        ctx.lineTo(shard.length, 0);
+        ctx.lineTo(shard.length * 0.75, shard.width * 0.35);
+        ctx.lineTo(0, shard.width / 2);
+        ctx.closePath();
+        ctx.fillStyle = grad;
+        ctx.fill();
+
+        // Facet highlight
+        ctx.beginPath();
+        ctx.moveTo(0, 0);
+        ctx.lineTo(shard.length, 0);
+        ctx.strokeStyle = "rgba(255, 255, 255, 0.35)";
+        ctx.lineWidth = 1;
+        ctx.stroke();
+
+        ctx.restore();
+      }
+    }
+  }
+
+  function drawElectricalArcs() {
+    for (const arc of state.arcs) {
+      const alpha = Math.max(0, arc.life / arc.maxLife);
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      ctx.strokeStyle = arc.color;
+      ctx.shadowColor = arc.color;
+      ctx.shadowBlur = 12;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      for (let i = 0; i < arc.points.length; i++) {
+        const pt = arc.points[i];
+        if (i === 0) ctx.moveTo(pt.x, pt.y);
+        else ctx.lineTo(pt.x, pt.y);
+      }
+      ctx.stroke();
+      ctx.restore();
+    }
+  }
+
+  function drawAmbientSpores() {
+    for (const sp of state.environment.ambientSpores) {
+      const alpha = 0.25 + 0.35 * Math.sin(sp.phase);
+      ctx.globalAlpha = Math.max(0.05, alpha);
+      ctx.fillStyle = sp.color;
+      ctx.beginPath();
+      ctx.arc(sp.x, sp.y, sp.r, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.globalAlpha = 1;
   }
 
   function drawGeodes() {
@@ -394,7 +654,10 @@
 
   function render() {
     drawBackground();
+    drawCaveWallsAndCrystals();
+    drawAmbientSpores();
     drawGeodes();
+    drawElectricalArcs();
     drawParticles();
     drawPlayerCommutator();
     drawHUD();
