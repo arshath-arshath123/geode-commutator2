@@ -73,6 +73,9 @@
       nodes: [],
       pathways: [],
       rotors: [],
+      poweredPaths: new Set(),
+      currentParticles: [],
+      currentSpawnTimer: 0,
       flowOffset: 0,
     },
   };
@@ -156,6 +159,8 @@
 
     state.board.nodes = nodes;
     state.board.pathways = pathways;
+    state.board.currentParticles = [];
+    state.board.currentSpawnTimer = 0;
     updateCircuitState();
     state.board.rotors = [
       {
@@ -431,6 +436,7 @@
 
     // BFS from active inputs through active quartz nodes to determine powered outputs
     const powered = new Set();
+    const poweredPaths = new Set();
     const queue = [];
     for (const n of b.nodes) {
       if (n.type === "input" && n.active) {
@@ -444,14 +450,18 @@
       for (const path of b.pathways) {
         if (path.from === curr) {
           const nextNode = nodeMap.get(path.to);
-          if (nextNode && (nextNode.type === "output" || nextNode.active) && !powered.has(nextNode.id)) {
-            powered.add(nextNode.id);
-            queue.push(nextNode.id);
+          if (nextNode && (nextNode.type === "output" || nextNode.active)) {
+            poweredPaths.add(`${path.from}->${path.to}`);
+            if (!powered.has(nextNode.id)) {
+              powered.add(nextNode.id);
+              queue.push(nextNode.id);
+            }
           }
         }
       }
     }
 
+    b.poweredPaths = poweredPaths;
     for (const n of b.nodes) {
       if (n.type === "output") {
         n.active = powered.has(n.id);
@@ -628,6 +638,40 @@
     for (const rotor of state.board.rotors) {
       rotor.angle += rotor.speed * rotor.direction * dt;
       rotor.pulsePhase += dt * 3;
+    }
+
+    // Direct current (DC) particle simulation along connected pathways
+    const b = state.board;
+    b.currentSpawnTimer -= dt;
+    if (b.currentSpawnTimer <= 0) {
+      b.currentSpawnTimer = 0.14;
+      const nodeMap = new Map(b.nodes.map((n) => [n.id, n]));
+      for (const path of b.pathways) {
+        const key = `${path.from}->${path.to}`;
+        if (b.poweredPaths.has(key)) {
+          const src = nodeMap.get(path.from);
+          b.currentParticles.push({
+            from: path.from,
+            to: path.to,
+            key,
+            progress: 0,
+            speed: 1.4,
+            color: src && src.polarity > 0 ? "#e879f9" : "#38bdf8",
+          });
+        }
+      }
+    }
+
+    for (let i = b.currentParticles.length - 1; i >= 0; i--) {
+      const cp = b.currentParticles[i];
+      if (!b.poweredPaths.has(cp.key)) {
+        b.currentParticles.splice(i, 1);
+        continue;
+      }
+      cp.progress += cp.speed * dt;
+      if (cp.progress >= 1) {
+        b.currentParticles.splice(i, 1);
+      }
     }
 
     // Update particles
@@ -1026,7 +1070,7 @@
       const c = nodeMap.get(path.to);
       if (!a || !c) continue;
 
-      const isActive = a.active && c.active;
+      const isActive = b.poweredPaths.has(`${path.from}->${path.to}`);
       const traceColor = isActive
         ? a.polarity > 0
           ? "#c084fc"
@@ -1067,6 +1111,24 @@
       ctx.lineTo(-4, -3.5);
       ctx.lineTo(-4, 3.5);
       ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+    }
+
+    // Animated DC electrical particles traveling from input to output
+    for (const cp of b.currentParticles) {
+      const a = nodeMap.get(cp.from);
+      const c = nodeMap.get(cp.to);
+      if (!a || !c) continue;
+      const px = a.x + (c.x - a.x) * cp.progress;
+      const py = a.y + (c.y - a.y) * cp.progress;
+
+      ctx.save();
+      ctx.shadowColor = cp.color;
+      ctx.shadowBlur = 10;
+      ctx.fillStyle = "#ffffff";
+      ctx.beginPath();
+      ctx.arc(px, py, 3.2, 0, Math.PI * 2);
       ctx.fill();
       ctx.restore();
     }
