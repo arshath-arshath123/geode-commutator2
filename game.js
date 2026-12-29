@@ -269,6 +269,8 @@
     state.board.maxMoves = state.level >= 2 ? 6 : 8;
     state.board.movesRemaining = state.board.maxMoves;
     state.board.cycleHoldTime = 0;
+    state.board.requiredCycleTime = state.level >= 2 ? 4.0 : 3.0;
+    state.board.requiredMatches = state.level >= 2 ? 2 : 1;
     state.lossReason = "";
     setTargetPattern(0);
     updateCircuitState();
@@ -843,7 +845,8 @@
     }
 
     // Level win / lose condition checks
-    if (b.matchesCompleted >= 1 && b.cycleHoldTime >= b.requiredCycleTime) {
+    const reqMatches = b.requiredMatches || 1;
+    if (b.matchesCompleted >= reqMatches && b.cycleHoldTime >= b.requiredCycleTime) {
       state.current = GAME_STATES.WON;
       return;
     }
@@ -1185,9 +1188,10 @@
     const allSynced = state.board.rotors.every((r) => r.inSync);
     const circuitStatus = activeOutputs === totalOutputs && totalOutputs > 0 ? "CONNECTED" : "OPEN";
     ctx.fillText(`Lvl: ${state.level}   Circuit: ${circuitStatus} (${activeOutputs}/${totalOutputs})   Sync: ${allSynced ? "OK" : "LOST"}`, 28, 58);
-    ctx.fillText(`Polarity: ${polarityLabel}   Resonance: ${Math.round(state.resonance)}%   Matches: ${state.board.matchesCompleted}`, 28, 76);
+    const reqMatches = state.board.requiredMatches || 1;
+    ctx.fillText(`Polarity: ${polarityLabel}   Resonance: ${Math.round(state.resonance)}%   Matches: ${state.board.matchesCompleted}/${reqMatches}`, 28, 76);
     ctx.fillStyle = state.board.movesRemaining <= 2 ? "#f87171" : "#94a3b8";
-    ctx.fillText(`Flux: ${Math.floor(state.fluxScore)}   Moves: ${state.board.movesRemaining}/${state.board.maxMoves}   Time: ${state.elapsedTime.toFixed(1)}s`, 28, 94);
+    ctx.fillText(`Flux: ${Math.floor(state.fluxScore)}   Moves: ${state.board.movesRemaining}/${state.board.maxMoves}   Cycle: ${state.board.cycleHoldTime.toFixed(1)}/${state.board.requiredCycleTime.toFixed(1)}s`, 28, 94);
 
     // Target circuit pattern display
     const target = state.board.targetPattern;
